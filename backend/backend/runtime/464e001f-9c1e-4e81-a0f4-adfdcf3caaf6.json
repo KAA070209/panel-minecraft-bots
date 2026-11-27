@@ -1,0 +1,54 @@
+{
+  "server": {
+    "host": "minesive.com",
+    "port": 25565
+  },
+  "account": {
+    "username": "Azka232"
+  },
+  "version": "1.21.4",
+  "register": {
+    "enabled": true,
+    "mode": "login",
+    "password": "Ramaww11",
+    "delayMs": 1500,
+    "retryMs": 6000,
+    "maxAttempts": 3,
+    "maxAuthFailures": 3
+  },
+  "startup": {
+    "stopAll": true
+  },
+  "afk": {
+    "mode": "safe"
+  },
+  "survival": {
+    "autoEat": true,
+    "rescue": true
+  },
+  "join": {
+    "spawnTimeoutMs": 90000,
+    "autoJoin": true,
+    "autoReconnect": true
+  },
+  "reconnect": {
+    "baseMs": 6000,
+    "maxMs": 180000,
+    "factor": 1.8,
+    "jitter": 0.3,
+    "maxAttempts": 0
+  },
+  "logging": {
+    "level": "info",
+    "file": null,
+    "color": false,
+    "logChat": true
+  },
+  "api": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 57878,
+    "token": "aaded8132fb7b679ccdd23e4cc064067432d1f76e1e7b678",
+    "logRequests": false
+  }
+}

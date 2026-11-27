@@ -1,0 +1,96 @@
+// Skema Prisma untuk deployment PostgreSQL.
+// Runtime API juga mendukung SQLite untuk development lokal (lihat db/schema.sql).
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String   @id @default(uuid())
+  name         String
+  email        String   @unique
+  passwordHash String   @map("password_hash")
+  role         String   @default("USER")
+  plan         String   @default("free")
+  botLimit     Int      @default(1) @map("bot_limit")
+  active       Boolean  @default(true)
+  notifications Boolean @default(true) @map("notification_enabled")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+  bots         Bot[]
+  servers      Server[]
+
+  @@map("users")
+}
+
+model Server {
+  id              String   @id @default(uuid())
+  userId          String   @map("user_id")
+  name            String
+  host            String
+  port            Int
+  minecraftVersion String  @map("minecraft_version")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  user            User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  bots            Bot[]
+
+  @@index([userId])
+  @@map("servers")
+}
+
+model Bot {
+  id              String    @id @default(uuid())
+  userId          String    @map("user_id")
+  name            String
+  serverId        String?   @map("server_id")
+  host            String
+  port            Int
+  minecraftVersion String   @map("minecraft_version")
+  authMode        String    @default("offline") @map("auth_mode")
+  username        String
+  passwordCipher  String?   @map("password_cipher")
+  status          String    @default("CREATED")
+  statusDetail    Json      @default("{}") @map("status_detail")
+  pid             Int?
+  controlPort     Int?      @map("control_port")
+  controlToken    String?   @map("control_token")
+  startedAt       DateTime? @map("started_at")
+  totalUptimeMs   Int       @default(0) @map("total_uptime_ms")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  server          Server?   @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  logs            BotLog[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("bots")
+}
+
+model BotLog {
+  id        String   @id @default(uuid())
+  botId     String   @map("bot_id")
+  level     String
+  message   String
+  createdAt DateTime @default(now()) @map("created_at")
+  bot       Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+
+  @@index([botId, createdAt])
+  @@map("bot_logs")
+}
+
+model SystemLog {
+  id        String   @id @default(uuid())
+  level     String
+  message   String
+  meta      Json     @default("{}")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([createdAt])
+  @@map("system_logs")
+}

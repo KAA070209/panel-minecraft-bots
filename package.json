@@ -1,0 +1,27 @@
+{
+  "name": "minebot-panel",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Web control panel for Minecraft AFK bots (Next.js + Express + mc-afk-bot)",
+  "workspaces": [
+    "frontend",
+    "backend"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev:backend": "npm run dev --workspace backend",
+    "dev:frontend": "npm run dev --workspace frontend",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "start": "npm run start --workspace backend",
+    "start:frontend": "npm run start --workspace frontend",
+    "setup": "npm run setup --workspace backend",
+    "seed": "npm run seed --workspace backend",
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend"
+  },
+  "devDependencies": {
+    "concurrently": "^9.2.1"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

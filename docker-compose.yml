@@ -1,0 +1,72 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-minebotpanel}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-change-me}
+      POSTGRES_DB: ${POSTGRES_DB:-minebotpanel}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-minebotpanel} -d ${POSTGRES_DB:-minebotpanel}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  backend:
+    build:
+      context: .
+      dockerfile: backend/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      NODE_ENV: production
+      PORT: 4000
+      DATABASE_URL: postgres://${POSTGRES_USER:-minebotpanel}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-minebotpanel}
+      JWT_SECRET: ${JWT_SECRET:-change-this-in-production-long-random-secret}
+      JWT_EXPIRES_IN: 7d
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      BOT_ENCRYPTION_KEY: ${BOT_ENCRYPTION_KEY:-change-this-encryption-key}
+      BOT_WORKER_DIR: /app/mc-afk-bot
+      BOT_WORKER_ENTRY: ./index.js
+      BOT_CONTROL_PORT_START: 8790
+      BOT_RUNTIME_DIR: /app/backend/runtime
+      RESTORE_BOTS_ON_BOOT: 'true'
+      MAX_LOGS_PER_BOT: 1000
+      SEED_DEMO: ${SEED_DEMO:-false}
+    ports:
+      - '4000:4000'
+      - '8790-8890:8790-8890'
+    volumes:
+      - backend-data:/app/backend/data
+    command:
+      - sh
+      - -c
+      - |
+        npm run setup --workspace backend &&
+        if [ "$$SEED_DEMO" = "true" ]; then npm run seed --workspace backend; fi &&
+        npm run start --workspace backend
+    cpus: 2
+    mem_limit: 2g
+
+  frontend:
+    build:
+      context: .
+      dockerfile: frontend/Dockerfile
+      args:
+        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:4000}
+    ports:
+      - '3000:3000'
+
+volumes:
+  pgdata:
+  backend-data:

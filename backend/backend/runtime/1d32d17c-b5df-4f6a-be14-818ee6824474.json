@@ -1,0 +1,54 @@
+{
+  "server": {
+    "host": "127.0.0.1",
+    "port": 1
+  },
+  "account": {
+    "username": "WSBot"
+  },
+  "version": "1.21.1",
+  "register": {
+    "enabled": true,
+    "mode": "auto",
+    "password": null,
+    "delayMs": 1500,
+    "retryMs": 6000,
+    "maxAttempts": 3,
+    "maxAuthFailures": 3
+  },
+  "startup": {
+    "stopAll": true
+  },
+  "afk": {
+    "mode": "safe"
+  },
+  "survival": {
+    "autoEat": true,
+    "rescue": true
+  },
+  "join": {
+    "spawnTimeoutMs": 90000,
+    "autoJoin": true,
+    "autoReconnect": true
+  },
+  "reconnect": {
+    "baseMs": 6000,
+    "maxMs": 180000,
+    "factor": 1.8,
+    "jitter": 0.3,
+    "maxAttempts": 0
+  },
+  "logging": {
+    "level": "info",
+    "file": null,
+    "color": false,
+    "logChat": true
+  },
+  "api": {
+    "enabled": true,
+    "host": "127.0.0.1",
+    "port": 58196,
+    "token": "db4504712e3213961eafb08454a6d8180907c723f777e330",
+    "logRequests": false
+  }
+}

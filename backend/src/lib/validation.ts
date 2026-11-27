@@ -1,0 +1,97 @@
+import { z } from 'zod';
+
+export const MINECRAFT_VERSIONS = [
+  '1.21.4',
+  '1.21.1',
+  '1.21',
+  '1.20.6',
+  '1.20.4',
+  '1.20.2',
+  '1.20.1',
+  '1.19.4',
+  '1.19.2',
+  '1.18.2',
+  '1.16.5',
+  '1.12.2'
+] as const;
+
+const host = z
+  .string()
+  .trim()
+  .min(1, 'Host wajib diisi')
+  .max(253, 'Host terlalu panjang')
+  .regex(/^[A-Za-z0-9._-]+$/, 'Host hanya boleh huruf, angka, titik, dash, dan underscore');
+
+const port = z.coerce.number().int().min(1, 'Port minimal 1').max(65535, 'Port maksimal 65535');
+
+const version = z.string().trim().min(1, 'Versi Minecraft wajib diisi').max(32);
+
+export const registerSchema = z
+  .object({
+    name: z.string().trim().min(3, 'Nama minimal 3 karakter').max(40),
+    email: z.string().trim().toLowerCase().email('Email tidak valid'),
+    password: z.string().min(8, 'Password minimal 8 karakter').max(72),
+    confirmPassword: z.string()
+  })
+  .refine((data) => data.password === data.confirmPassword, {
+    message: 'Konfirmasi password tidak cocok',
+    path: ['confirmPassword']
+  });
+
+export const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email tidak valid'),
+  password: z.string().min(1, 'Password wajib diisi')
+});
+
+export const profileSchema = z.object({
+  name: z.string().trim().min(3).max(40).optional(),
+  email: z.string().trim().toLowerCase().email('Email tidak valid').optional(),
+  notificationEnabled: z.boolean().optional()
+});
+
+export const passwordSchema = z
+  .object({
+    currentPassword: z.string().min(1),
+    newPassword: z.string().min(8, 'Password minimal 8 karakter').max(72),
+    confirmPassword: z.string()
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Konfirmasi password tidak cocok',
+    path: ['confirmPassword']
+  });
+
+export const serverSchema = z.object({
+  name: z.string().trim().min(2, 'Nama server minimal 2 karakter').max(50),
+  host,
+  port: port.default(25565),
+  minecraftVersion: version.default('1.21.1')
+});
+
+export const botSchema = z.object({
+  name: z.string().trim().min(2, 'Nama bot minimal 2 karakter').max(40),
+  serverId: z.string().trim().min(1).nullable().optional(),
+  host: host.optional(),
+  port: port.optional().default(25565),
+  minecraftVersion: version.default('1.21.1'),
+  authMode: z.enum(['offline', 'microsoft']).default('offline'),
+  username: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z0-9_]{3,16}$/, 'Username 3-16 karakter: huruf, angka, underscore')
+    .optional(),
+  password: z.string().max(64).optional().nullable()
+});
+
+export const commandSchema = z.object({
+  line: z.string().trim().min(1, 'Perintah wajib diisi').max(200)
+});
+
+export const adminUserSchema = z.object({
+  active: z.boolean().optional(),
+  role: z.enum(['USER', 'ADMIN']).optional(),
+  botLimit: z.coerce.number().int().min(1).max(100).optional(),
+  plan: z.string().trim().min(1).max(40).optional()
+});
+
+export type RegisterInput = z.infer<typeof registerSchema>;
+export type BotInput = z.infer<typeof botSchema>;
