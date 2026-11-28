@@ -36,7 +36,12 @@ services:
       BOT_RUNTIME_DIR: /app/backend/runtime
       RESTORE_BOTS_ON_BOOT: 'true'
       MAX_LOGS_PER_BOT: 1000
+      BOOTSTRAP_ADMIN: ${BOOTSTRAP_ADMIN:-true}
       SEED_DEMO: ${SEED_DEMO:-false}
+      SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@minebotpanel.local}
+      SEED_ADMIN_PASSWORD: "${SEED_ADMIN_PASSWORD:-Admin12345}"
+      SEED_USER_EMAIL: ${SEED_USER_EMAIL:-demo@minebotpanel.local}
+      SEED_USER_PASSWORD: "${SEED_USER_PASSWORD:-Demo12345}"
       WORKER_SECRET: ${WORKER_SECRET:-change-worker-secret}
       WORKER_HEARTBEAT_TIMEOUT_MS: ${WORKER_HEARTBEAT_TIMEOUT_MS:-30000}
       WORKER_SCHEDULER_QUEUE_MS: ${WORKER_SCHEDULER_QUEUE_MS:-5000}
@@ -67,6 +72,7 @@ services:
       - -c
       - |
         npm run setup --workspace backend &&
+        if [ "$$BOOTSTRAP_ADMIN" = "true" ]; then npm run seed:admin --workspace backend; fi &&
         if [ "$$SEED_DEMO" = "true" ]; then npm run seed --workspace backend; fi &&
         npm run start --workspace backend
     cpus: 2

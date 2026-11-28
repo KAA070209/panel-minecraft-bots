@@ -18,6 +18,7 @@
     "start:frontend": "npm run start --workspace frontend",
     "start:worker": "npm run start --workspace worker",
     "setup": "npm run setup --workspace backend",
+    "seed:admin": "npm run seed:admin --workspace backend",
     "seed": "npm run seed --workspace backend",
     "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend && npm run typecheck --workspace worker"
   },

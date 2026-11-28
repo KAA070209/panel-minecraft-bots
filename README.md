@@ -40,7 +40,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 ├── backend/
 │   ├── db/schema.sql       # skema SQLite/PostgreSQL yang dipakai runtime
 │   ├── prisma/schema.prisma# skema Prisma untuk deployment PostgreSQL
-│   ├── scripts/            # setup database & seed akun demo
+│   ├── scripts/            # setup database, bootstrap admin & seed akun demo
 │   └── src/
 │       ├── bots/           # BotManager + worker client
 │       ├── db/store.ts     # adapter SQL (SQLite/Postgres)
@@ -71,7 +71,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 ```bash
 npm install
 npm run setup
-npm run seed
+npm run seed:admin
 npm run dev
 ```
 
@@ -100,16 +100,16 @@ npm run start
 npm run start:frontend
 ```
 
-## Akun demo
+## Akun admin & demo
 
-Seed menciptakan dua akun:
+Jalankan `npm run seed:admin` untuk memastikan satu akun ADMIN tersedia. Di Docker, perintah ini dijalankan otomatis saat container backend start selama `BOOTSTRAP_ADMIN=true` (default). Perintah ini idempoten: password admin yang sudah ada tidak akan ditimpa.
 
-| Role  | Email                       | Password    |
-| ----- | --------------------------- | ----------- |
-| ADMIN | `admin@minebotpanel.local`  | `Admin12345`|
-| USER  | `demo@minebotpanel.local`   | `Demo12345` |
+| Role       | Email                       | Password (default) |
+| ---------- | --------------------------- | ------------------ |
+| ADMIN      | `admin@minebotpanel.local`  | `Admin12345`       |
+| USER/demo  | `demo@minebotpanel.local`   | `Demo12345`        |
 
-Kredensial ini bisa diisi otomatis dari halaman `/login`. Untuk produksi, jalankan tanpa `npm run seed` atau ubah variabel seed.
+Akun USER/demo hanya dibuat jika Anda menjalankan `npm run seed` atau `SEED_DEMO=true` pada Docker. Untuk produksi, ubah `SEED_ADMIN_PASSWORD` di `.env` sebelum pertama kali backend dijalankan. Kredensial default bisa diisi otomatis dari halaman `/login`.
 
 ## Paket & kuota bot
 
@@ -308,7 +308,7 @@ docker compose up --build -d
 - Frontend: http://localhost:3000
 - Backend: http://localhost:4000/api/health
 
-Seed demo bisa diaktifkan dengan `SEED_DEMO=true` saat `docker compose up`.
+Akun ADMIN dibootstrap otomatis saat backend start (`BOOTSTRAP_ADMIN=true`). Atur `SEED_ADMIN_EMAIL` dan `SEED_ADMIN_PASSWORD` di `.env` sebelum `docker compose up` pertama kali. Seed akun demo bersifat opsional dan bisa diaktifkan dengan `SEED_DEMO=true` saat `docker compose up`.
 
 Jika panel diakses dari host lain, ubah `NEXT_PUBLIC_API_URL` dan `CORS_ORIGIN` ke alamat IP/domain yang sesuai sebelum rebuild frontend.
 
@@ -333,4 +333,6 @@ Batas resource container diatur di `docker-compose.yml` (`cpus` dan `mem_limit` 
 
 **Log tidak muncul.** Pastikan bot berstatus `ONLINE`, lalu buka halaman konsol. Log lama tetap tersedia lewat endpoint `/api/bots/:id/logs`.
 
-**Database SQLite belum ada.** Jalankan `npm run setup` untuk membuat tabel, lalu `npm run seed` untuk akun demo.
+**Database SQLite belum ada.** Jalankan `npm run setup` untuk membuat tabel, lalu `npm run seed:admin` untuk akun admin (`npm run seed` jika ingin akun demo).
+
+**Admin tidak masuk ke database.** Saat Docker, pastikan `BOOTSTRAP_ADMIN=true` (default) dan container backend sudah restart setelah `npm run setup`. Untuk lokal atau database yang sudah ada, jalankan `npm run seed:admin`. Log backend akan mencetak `Admin dibuat: ...` atau `Admin sudah ada: ...`.

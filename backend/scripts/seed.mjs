@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import dotenv from 'dotenv';
 import bcrypt from 'bcryptjs';
+import { bootstrapAdmin } from './bootstrap-admin.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const backendDir = path.resolve(here, '..');
@@ -12,15 +13,14 @@ dotenv.config({ path: path.join(backendDir, '.env') });
 
 const rawUrl = process.env.DATABASE_URL || 'file:./data/minebotpanel.db';
 const now = new Date().toISOString();
-const adminEmail = process.env.SEED_ADMIN_EMAIL || 'admin@minebotpanel.local';
-const adminPassword = process.env.SEED_ADMIN_PASSWORD || 'Admin12345';
 const userEmail = process.env.SEED_USER_EMAIL || 'demo@minebotpanel.local';
 const userPassword = process.env.SEED_USER_PASSWORD || 'Demo12345';
 
 const users = [
-  { name: 'Administrator', email: adminEmail, password: adminPassword, role: 'ADMIN', botLimit: 20, plan: 'enterprise' },
   { name: 'Demo User', email: userEmail, password: userPassword, role: 'USER', botLimit: 5, plan: 'pro' }
 ];
+
+const admin = await bootstrapAdmin();
 
 if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   const { Pool } = await import('pg');
@@ -59,5 +59,6 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   db.close();
 }
 
-console.log('Seed selesai:');
+console.log(`Admin (${admin.status}): ${admin.email}`);
+console.log('Seed demo selesai:');
 for (const u of users) console.log(`  ${u.role.padEnd(5)} ${u.email} / ${u.password}`);

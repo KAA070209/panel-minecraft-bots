@@ -10,6 +10,7 @@
     "start": "node dist/server.js",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "setup": "node scripts/setup-db.mjs",
+    "seed:admin": "node scripts/bootstrap-admin.mjs",
     "seed": "node scripts/seed.mjs"
   },
   "dependencies": {
