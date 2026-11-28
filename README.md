@@ -192,6 +192,7 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `SMTP_DKIM_PRIVATE_KEY` | kosong | Private key DKIM; newline boleh ditulis sebagai `\n` |
 | `MAIL_UNSUBSCRIBE_URL` | kosong | URL `List-Unsubscribe` untuk email otomatis (opsional) |
 | `OTP_EXPIRES_MINUTES` | `10` | Masa berlaku kode OTP |
+| `OTP_LOG_ON_SMTP_ERROR` | `false` | Darurat: cetak OTP ke log backend saat SMTP gagal; jangan dipakai di produksi normal |
 | `APP_NAME` | `MineBotPanel` | Nama aplikasi pada subjek email OTP |
 
 ### Agar email OTP masuk inbox (bukan spam)
@@ -343,4 +344,11 @@ Batas resource container diatur di `docker-compose.yml` (`cpus` dan `mem_limit` 
 
 **`ERR_ERL_UNEXPECTED_X_FORWARDED_FOR`.** Aplikasi berada di balik reverse proxy tetapi `trust proxy` masih false. Set `TRUST_PROXY=1` (default) agar `express-rate-limit` membaca IP asli dari `X-Forwarded-For`. Jika backend memang diakses langsung tanpa proxy, set `TRUST_PROXY=false` dan pastikan proxy tidak menyisipkan header tersebut.
 
-**OTP tidak terkirim dengan `ETIMEDOUT`.** Cek `SMTP_HOST`, `SMTP_PORT`, dan `SMTP_SECURE` (587 + `false`, atau 465 + `true`), kredensial/app password, serta izin outbound port SMTP dari hosting. Jika SMTP hanya lambat, naikkan `SMTP_TIMEOUT_MS`. Pengiriman OTP berjalan di background sehingga request tetap cepat; user bisa minta kirim ulang setelah cooldown 60 detik.
+**OTP tidak terkirim dengan `ETIMEDOUT`.** Jalankan diagnosa dari container/host yang sama dengan backend:
+
+```bash
+docker compose exec backend npm run mail:check --workspace backend
+# atau: npm run mail:check
+```
+
+Perintah ini hanya menguji koneksi/autentikasi dan tidak mencetak password. Cek `SMTP_HOST`, `SMTP_PORT`, dan `SMTP_SECURE` (587 + `false`, atau 465 + `true`), kredensial/app password, serta izin outbound port SMTP dari hosting—banyak provider memblokir SMTP, sehingga perlu port alternatif (mis. 2525) atau API email seperti Resend/SendGrid. Jika SMTP hanya lambat, naikkan `SMTP_TIMEOUT_MS`. Untuk kondisi darurat, `OTP_LOG_ON_SMTP_ERROR=true` akan mencetak OTP ke log backend supaya verifikasi tetap bisa dilakukan; matikan lagi setelah selesai. Pengiriman OTP berjalan di background sehingga request tetap cepat; user bisa minta kirim ulang setelah cooldown 60 detik.

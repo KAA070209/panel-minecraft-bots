@@ -11,7 +11,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "setup": "node scripts/setup-db.mjs",
     "seed:admin": "node scripts/bootstrap-admin.mjs",
-    "seed": "node scripts/seed.mjs"
+    "seed": "node scripts/seed.mjs",
+    "mail:check": "node scripts/check-mail.mjs"
   },
   "dependencies": {
     "@types/pg": "^8.11.11",

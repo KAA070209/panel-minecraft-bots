@@ -181,7 +181,12 @@ export function dispatchOtpEmail(
     purpose === 'PASSWORD_RESET' ? sendPasswordResetOtpEmail(email, code) : sendVerificationOtpEmail(email, code);
   void delivery.catch((error: unknown) => {
     const message = error instanceof Error ? error.message : String(error);
-    const code = (error as NodeJS.ErrnoException).code;
-    console.error(`[mail] Gagal mengirim OTP (${purpose}) ke ${email}: ${code ? `[${code}] ` : ''}${message}`);
+    const errorCode = (error as NodeJS.ErrnoException).code;
+    console.error(
+      `[mail] Gagal mengirim OTP (${purpose}) ke ${email}: ${errorCode ? `[${errorCode}] ` : ''}${message}`
+    );
+    if (env.otpLogOnSmtpError) {
+      console.warn(`[mail] OTP fallback (${purpose}) untuk ${email}: ${code}`);
+    }
   });
 }

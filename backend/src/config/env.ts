@@ -91,6 +91,7 @@ export const env = {
   smtpDkimPrivateKey: process.env.SMTP_DKIM_PRIVATE_KEY || '',
   mailUnsubscribeUrl: process.env.MAIL_UNSUBSCRIBE_URL || '',
   otpExpiresMinutes: int(process.env.OTP_EXPIRES_MINUTES, 10),
+  otpLogOnSmtpError: bool(process.env.OTP_LOG_ON_SMTP_ERROR, false),
   appName: process.env.APP_NAME || 'MineBotPanel'
 };
 
