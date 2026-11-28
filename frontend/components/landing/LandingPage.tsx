@@ -1233,14 +1233,16 @@ export function LandingPage() {
                   href="/register"
                   className="group inline-flex w-full items-center justify-center gap-2 rounded-xl bg-mint-400 px-6 py-3.5 text-sm font-semibold text-[#04120b] shadow-mint-sm transition-all duration-300 hover:-translate-y-0.5 hover:bg-mint-300 hover:shadow-mint sm:w-auto"
                 >
-                  <Download className="h-4 w-4" /> {t('Unduh MineBotPanel Sekarang', language)}
+                  <Rocket className="h-4 w-4" /> {t('Ayo Cobalah MineBotPanel', language)}
                   <ArrowRight className="h-4 w-4 transition group-hover:translate-x-0.5" />
                 </Link>
                 <Link
-                  href="/register"
+                  href="https://chat.whatsapp.com/REPLACE_WITH_MINEBOT_GROUP"
+                  target="_blank"
+                  rel="noopener noreferrer"
                   className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-white/[0.10] bg-white/[0.04] px-6 py-3.5 text-sm font-medium text-white transition-all duration-300 hover:-translate-y-0.5 hover:border-mint-400/30 hover:bg-white/[0.07] sm:w-auto"
                 >
-                  <MessageCircle className="h-4 w-4 text-mint-300" /> {t('Gabung 40K+ Discord', language)}
+                  <MessageCircle className="h-4 w-4 text-mint-300" /> {t('Gabung Grup WhatsApp MineBot', language)}
                 </Link>
               </div>
 

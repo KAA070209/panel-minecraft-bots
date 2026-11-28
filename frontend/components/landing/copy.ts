@@ -189,8 +189,8 @@ const translations: Record<string, string> = {
   'Siap Menguasai Server Minecraft Anda Secara Otomatis?': 'Ready to Automate Your Minecraft Server?',
   'Tinggalkan tugas manual. Biarkan AI bekerja untuk Anda — dapatkan akses bot tanpa batas, kustomisasi penuh, dan kontrol server dari mana saja.':
     'Leave repetitive work behind. Let AI work for you — get unlimited bot access, full customization, and server control from anywhere.',
-  'Unduh MineBotPanel Sekarang': 'Download MineBotPanel Now',
-  'Gabung 40K+ Discord': 'Join 40K+ on Discord',
+  'Ayo Cobalah MineBotPanel': 'Try MineBotPanel Now',
+  'Gabung Grup WhatsApp MineBot': 'Join MineBot WhatsApp Group',
   'Gratis 14 hari': '14 days free',
   'Setup instan': 'Instant setup',
   'Semua sistem operasional': 'All systems operational',
