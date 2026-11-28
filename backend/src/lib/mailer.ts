@@ -30,10 +30,40 @@ function hasSmtpConfig(): boolean {
   return Boolean(env.smtpHost && env.smtpFrom);
 }
 
+/** Alamat pengirim aktif: Resend dipakai bila API key tersedia. */
+function fromAddress(): string {
+  return env.resendApiKey && env.resendFrom ? env.resendFrom : env.smtpFrom;
+}
+
 /** Domain pengirim dipakai untuk Message-ID agar selaras dengan SPF/DKIM. */
 function fromDomain(): string {
-  const address = env.smtpFrom.match(/<([^>]+)>/)?.[1] || env.smtpFrom;
+  const address = fromAddress().match(/<([^>]+)>/)?.[1] || fromAddress();
   return address.split('@')[1]?.trim() || 'localhost';
+}
+
+/** Kirim lewat HTTPS (port 443), cocok untuk Railway/Render/Fly yang memblokir SMTP. */
+async function sendViaResend(payload: MailPayload, headers: Record<string, string>): Promise<void> {
+  const response = await fetch(env.resendApiUrl, {
+    method: 'POST',
+    headers: {
+      Authorization: `Bearer ${env.resendApiKey}`,
+      'Content-Type': 'application/json'
+    },
+    body: JSON.stringify({
+      from: fromAddress(),
+      to: payload.to,
+      subject: payload.subject,
+      text: payload.text,
+      html: payload.html,
+      headers
+    }),
+    signal: AbortSignal.timeout(smtpTimeoutMs)
+  });
+
+  if (!response.ok) {
+    const detail = await response.text().catch(() => '');
+    throw new Error(`Resend API ${response.status}: ${detail.slice(0, 300)}`);
+  }
 }
 
 function getTransporter(): nodemailer.Transporter {
@@ -71,13 +101,6 @@ function escapeHtml(value: string): string {
 }
 
 export async function sendMail(payload: MailPayload): Promise<void> {
-  if (!hasSmtpConfig()) {
-    console.log(`[mail] SMTP belum dikonfigurasi. Simulasi kirim email ke ${payload.to}`);
-    console.log(`[mail] Subject: ${payload.subject}`);
-    console.log(`[mail] Text:\n${payload.text}`);
-    return;
-  }
-
   // Header transaksional: menekan auto-reply dan membantu filter email
   // mengklasifikasikan pesan sebagai notifikasi, bukan promosi/spam.
   const headers: Record<string, string> = {
@@ -90,8 +113,20 @@ export async function sendMail(payload: MailPayload): Promise<void> {
     headers['List-Unsubscribe-Post'] = 'List-Unsubscribe=One-Click';
   }
 
+  if (env.resendApiKey) {
+    await sendViaResend(payload, headers);
+    return;
+  }
+
+  if (!hasSmtpConfig()) {
+    console.log(`[mail] SMTP belum dikonfigurasi. Simulasi kirim email ke ${payload.to}`);
+    console.log(`[mail] Subject: ${payload.subject}`);
+    console.log(`[mail] Text:\n${payload.text}`);
+    return;
+  }
+
   await getTransporter().sendMail({
-    from: env.smtpFrom,
+    from: fromAddress(),
     to: payload.to,
     subject: payload.subject,
     text: payload.text,

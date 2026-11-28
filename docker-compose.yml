@@ -46,6 +46,10 @@ services:
       WORKER_SECRET: ${WORKER_SECRET:-change-worker-secret}
       WORKER_HEARTBEAT_TIMEOUT_MS: ${WORKER_HEARTBEAT_TIMEOUT_MS:-30000}
       WORKER_SCHEDULER_QUEUE_MS: ${WORKER_SCHEDULER_QUEUE_MS:-5000}
+      # HTTPS email API (disarankan di Railway/Render/Fly); mengabaikan SMTP bila diisi.
+      RESEND_API_KEY: ${RESEND_API_KEY:-}
+      RESEND_FROM: ${RESEND_FROM:-}
+      RESEND_API_URL: "${RESEND_API_URL:-https://api.resend.com/emails}"
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
       SMTP_TIMEOUT_MS: ${SMTP_TIMEOUT_MS:-8000}

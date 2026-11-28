@@ -180,6 +180,9 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `DUITKU_CALLBACK_URL` | kosong | URL publik callback Duitku (production wajib diisi) |
 | `DUITKU_RETURN_URL` | kosong | URL halaman tujuan setelah user selesai bayar |
 | `FRONTEND_URL` | `http://localhost:3000` | Base URL frontend untuk return URL default |
+| `RESEND_API_KEY` | kosong | API key Resend; jika diisi, email dikirim lewat HTTPS dan SMTP diabaikan (disarankan di Railway/Render/Fly) |
+| `RESEND_FROM` | kosong | Alamat pengirim Resend yang sudah diverifikasi |
+| `RESEND_API_URL` | `https://api.resend.com/emails` | Endpoint API Resend (biasanya tidak perlu diubah) |
 | `SMTP_HOST` | kosong | Host SMTP untuk mengirim kode OTP; jika kosong, OTP hanya dicetak di log backend (mode simulasi) |
 | `SMTP_PORT` | `587` | Port SMTP |
 | `SMTP_TIMEOUT_MS` | `8000` | Timeout koneksi SMTP dalam ms; naikkan jika SMTP lambat |
@@ -351,4 +354,6 @@ docker compose exec backend npm run mail:check --workspace backend
 # atau: npm run mail:check
 ```
 
-Perintah ini hanya menguji koneksi/autentikasi dan tidak mencetak password. Cek `SMTP_HOST`, `SMTP_PORT`, dan `SMTP_SECURE` (587 + `false`, atau 465 + `true`), kredensial/app password, serta izin outbound port SMTP dari hosting—banyak provider memblokir SMTP, sehingga perlu port alternatif (mis. 2525) atau API email seperti Resend/SendGrid. Jika SMTP hanya lambat, naikkan `SMTP_TIMEOUT_MS`. Untuk kondisi darurat, `OTP_LOG_ON_SMTP_ERROR=true` akan mencetak OTP ke log backend supaya verifikasi tetap bisa dilakukan; matikan lagi setelah selesai. Pengiriman OTP berjalan di background sehingga request tetap cepat; user bisa minta kirim ulang setelah cooldown 60 detik.
+Perintah ini hanya menguji koneksi/autentikasi dan tidak mencetak password. Cek `SMTP_HOST`, `SMTP_PORT`, dan `SMTP_SECURE` (587 + `false`, atau 465 + `true`) serta kredensial/app password.
+
+Di Railway paket Free/Trial/Hobby dan RenderFree, seluruh SMTP diblokir; di Render paid, port 25 tetap diblokir. Gunakan HTTPS API dengan mengisi `RESEND_API_KEY` dan `RESEND_FROM`—jalan lewat port 443 tanpa perlu SMTP. Alternatifnya, upgrade ke paket yang mengizinkan SMTP lalu redeploy. Jika SMTP hanya lambat, naikkan `SMTP_TIMEOUT_MS`. Untuk kondisi darurat, `OTP_LOG_ON_SMTP_ERROR=true` akan mencetak OTP ke log backend supaya verifikasi tetap bisa dilakukan; matikan lagi setelah selesai. Pengiriman OTP berjalan di background sehingga request tetap cepat; user bisa minta kirim ulang setelah cooldown 60 detik.

@@ -16,6 +16,13 @@ const secure = ['1', 'true', 'yes', 'on'].includes(rawSecure);
 const timeout = Number(process.env.SMTP_TIMEOUT_MS || 8000);
 const hasAuth = Boolean(process.env.SMTP_USER);
 
+if (process.env.RESEND_API_KEY) {
+  console.log('RESEND_API_KEY terdeteksi: email dikirim lewat HTTPS API, bukan SMTP.');
+  console.log(`Resend from: ${process.env.RESEND_FROM || '(belum diisi)'}`);
+  console.log('SMTP check dilewati.');
+  process.exit(0);
+}
+
 if (!host) {
   console.error('SMTP_HOST masih kosong. OTP hanya akan dicetak di log backend (mode simulasi).');
   process.exit(1);
