@@ -17,6 +17,10 @@ import { createWorkerAdminRoutes, createWorkerInternalRoutes } from './modules/w
 export function createApp(manager: BotManager): express.Express {
   const app = express();
 
+  // Reverse proxy (Nginx/Cloudflare/load balancer) mengirim X-Forwarded-For.
+  // Tanpa ini express-rate-limit tidak bisa mengenali IP client dengan benar.
+  app.set('trust proxy', env.trustProxy);
+
   app.disable('x-powered-by');
   app.use(
     helmet({

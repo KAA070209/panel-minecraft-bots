@@ -17,6 +17,24 @@ function int(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
+/**
+ * Nilai untuk Express `trust proxy`:
+ * - `false`/`0`: tidak mempercayai proxy (header X-Forwarded-For diabaikan)
+ * - `1`/`true`: percaya satu proxy (default untuk deploy di balik reverse proxy)
+ * - angka lain: jumlah hop proxy
+ * - IP/CIDR atau daftar dipisah koma: whitelist proxy
+ */
+function trustProxy(value: string | undefined): boolean | number | string {
+  if (value === undefined || value.trim() === '') return 1;
+  const trimmed = value.trim();
+  const normalized = trimmed.toLowerCase();
+  if (['false', '0', 'off', 'none'].includes(normalized)) return false;
+  if (['true', '1'].includes(normalized)) return 1;
+  const hops = Number(trimmed);
+  if (Number.isInteger(hops) && hops > 0) return hops;
+  return trimmed;
+}
+
 const rawDatabaseUrl = process.env.DATABASE_URL || 'file:./data/minebotpanel.db';
 const databaseUrl = /^file:/i.test(rawDatabaseUrl)
   ? `file:${path.resolve(backendDir, rawDatabaseUrl.replace(/^file:/i, '') || './data/minebotpanel.db')}`
@@ -38,6 +56,7 @@ export const env = {
   jwtSecret: process.env.JWT_SECRET || 'dev-only-secret-change-me',
   jwtExpiresIn: process.env.JWT_EXPIRES_IN || '7d',
   corsOrigin: process.env.CORS_ORIGIN || 'http://localhost:3000',
+  trustProxy: trustProxy(process.env.TRUST_PROXY),
   databaseUrl,
   isPostgres: /^postgres(ql)?:\/\//i.test(rawDatabaseUrl),
   botEncryptionKey: process.env.BOT_ENCRYPTION_KEY || process.env.JWT_SECRET || 'dev-only-secret-change-me',
@@ -62,6 +81,7 @@ export const env = {
   workerSchedulerQueueMs: int(process.env.WORKER_SCHEDULER_QUEUE_MS, 5000),
   smtpHost: process.env.SMTP_HOST || '',
   smtpPort: int(process.env.SMTP_PORT, 587),
+  smtpTimeoutMs: int(process.env.SMTP_TIMEOUT_MS, 8_000),
   smtpSecure: bool(process.env.SMTP_SECURE, false),
   smtpUser: process.env.SMTP_USER || '',
   smtpPass: process.env.SMTP_PASS || '',

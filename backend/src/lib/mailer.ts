@@ -22,8 +22,9 @@ let transporter: nodemailer.Transporter | null = null;
 /**
  * Batasi waktu koneksi SMTP. Tanpa ini, request register bisa menunggu
  * hingga timeout bawaan nodemailer (menit) saat SMTP tidak reachable.
+ * Bisa diatur lewat SMTP_TIMEOUT_MS (default 8000 ms).
  */
-const SMTP_TIMEOUT_MS = 8_000;
+const smtpTimeoutMs = env.smtpTimeoutMs;
 
 function hasSmtpConfig(): boolean {
   return Boolean(env.smtpHost && env.smtpFrom);
@@ -51,9 +52,9 @@ function getTransporter(): nodemailer.Transporter {
     host: env.smtpHost,
     port: env.smtpPort,
     secure: env.smtpSecure,
-    connectionTimeout: SMTP_TIMEOUT_MS,
-    greetingTimeout: SMTP_TIMEOUT_MS,
-    socketTimeout: SMTP_TIMEOUT_MS,
+    connectionTimeout: smtpTimeoutMs,
+    greetingTimeout: smtpTimeoutMs,
+    socketTimeout: smtpTimeoutMs,
     auth: env.smtpUser ? { user: env.smtpUser, pass: env.smtpPass } : undefined,
     dkim
   });
@@ -179,6 +180,8 @@ export function dispatchOtpEmail(
   const delivery =
     purpose === 'PASSWORD_RESET' ? sendPasswordResetOtpEmail(email, code) : sendVerificationOtpEmail(email, code);
   void delivery.catch((error: unknown) => {
-    console.error(`[mail] Gagal mengirim OTP (${purpose}) ke ${email}:`, error);
+    const message = error instanceof Error ? error.message : String(error);
+    const code = (error as NodeJS.ErrnoException).code;
+    console.error(`[mail] Gagal mengirim OTP (${purpose}) ke ${email}: ${code ? `[${code}] ` : ''}${message}`);
   });
 }

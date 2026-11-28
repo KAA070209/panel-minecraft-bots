@@ -29,6 +29,7 @@ services:
       JWT_SECRET: ${JWT_SECRET:-change-this-in-production-long-random-secret}
       JWT_EXPIRES_IN: 7d
       CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:3000}
+      TRUST_PROXY: ${TRUST_PROXY:-1}
       BOT_ENCRYPTION_KEY: ${BOT_ENCRYPTION_KEY:-change-this-encryption-key}
       BOT_WORKER_DIR: /app/mc-afk-bot
       BOT_WORKER_ENTRY: ./index.js
@@ -47,6 +48,7 @@ services:
       WORKER_SCHEDULER_QUEUE_MS: ${WORKER_SCHEDULER_QUEUE_MS:-5000}
       SMTP_HOST: ${SMTP_HOST:-}
       SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_TIMEOUT_MS: ${SMTP_TIMEOUT_MS:-8000}
       SMTP_SECURE: ${SMTP_SECURE:-false}
       SMTP_USER: ${SMTP_USER:-}
       SMTP_PASS: ${SMTP_PASS:-}

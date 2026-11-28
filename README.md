@@ -165,6 +165,7 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `JWT_SECRET` | random dev | Rahasia signing JWT |
 | `JWT_EXPIRES_IN` | `7d` | Masa berlaku token |
 | `CORS_ORIGIN` | `http://localhost:3000` | Origin frontend yang diizinkan, dipisah koma |
+| `TRUST_PROXY` | `1` | Percaya reverse proxy agar IP client dari `X-Forwarded-For` terbaca; `false` untuk disable, atau angka/IP/CIDR |
 | `DATABASE_URL` | `file:./data/minebotpanel.db` | `file:` untuk SQLite, `postgres://...` untuk PostgreSQL |
 | `BOT_ENCRYPTION_KEY` | `JWT_SECRET` | Kunci enkripsi password bot |
 | `BOT_WORKER_DIR` | `./mc-afk-bot` | Direktori worker relatif terhadap root proyek |
@@ -181,6 +182,7 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `FRONTEND_URL` | `http://localhost:3000` | Base URL frontend untuk return URL default |
 | `SMTP_HOST` | kosong | Host SMTP untuk mengirim kode OTP; jika kosong, OTP hanya dicetak di log backend (mode simulasi) |
 | `SMTP_PORT` | `587` | Port SMTP |
+| `SMTP_TIMEOUT_MS` | `8000` | Timeout koneksi SMTP dalam ms; naikkan jika SMTP lambat |
 | `SMTP_SECURE` | `false` | Gunakan TLS langsung (biasanya `true` untuk port 465) |
 | `SMTP_USER` | kosong | Username SMTP |
 | `SMTP_PASS` | kosong | Password/app password SMTP |
@@ -338,3 +340,7 @@ Batas resource container diatur di `docker-compose.yml` (`cpus` dan `mem_limit` 
 **Database SQLite belum ada.** Jalankan `npm run setup` untuk membuat tabel, lalu `npm run seed:admin` untuk akun admin (`npm run seed` jika ingin akun demo).
 
 **Admin tidak masuk ke database.** Saat Docker, pastikan `BOOTSTRAP_ADMIN=true` (default) dan container backend sudah restart setelah `npm run setup`. Untuk lokal atau database yang sudah ada, jalankan `npm run seed:admin`. Log backend akan mencetak `Admin dibuat: ...` atau `Admin sudah ada: ...`.
+
+**`ERR_ERL_UNEXPECTED_X_FORWARDED_FOR`.** Aplikasi berada di balik reverse proxy tetapi `trust proxy` masih false. Set `TRUST_PROXY=1` (default) agar `express-rate-limit` membaca IP asli dari `X-Forwarded-For`. Jika backend memang diakses langsung tanpa proxy, set `TRUST_PROXY=false` dan pastikan proxy tidak menyisipkan header tersebut.
+
+**OTP tidak terkirim dengan `ETIMEDOUT`.** Cek `SMTP_HOST`, `SMTP_PORT`, dan `SMTP_SECURE` (587 + `false`, atau 465 + `true`), kredensial/app password, serta izin outbound port SMTP dari hosting. Jika SMTP hanya lambat, naikkan `SMTP_TIMEOUT_MS`. Pengiriman OTP berjalan di background sehingga request tetap cepat; user bisa minta kirim ulang setelah cooldown 60 detik.
