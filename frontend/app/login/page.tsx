@@ -30,7 +30,6 @@ export default function LoginPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [remember, setRemember] = useState(true);
-  const [showDemo, setShowDemo] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState(false);
@@ -66,13 +65,6 @@ export default function LoginPage() {
     } finally {
       setSubmitting(false);
     }
-  };
-
-  const fillDemo = (demoEmail: string, demoPassword: string) => {
-    setEmail(demoEmail);
-    setPassword(demoPassword);
-    setError('');
-    setNotice('');
   };
 
   const submitVerify = async (event: React.FormEvent) => {
@@ -254,32 +246,6 @@ export default function LoginPage() {
           {language === 'id' ? 'Daftar sekarang' : 'Register now'}
         </Link>
       </p>
-
-      <div className="mt-4 text-center">
-        <button type="button" onClick={() => setShowDemo((value) => !value)} className="text-[10px] text-slate-600 transition hover:text-slate-400">
-          {showDemo ? (language === 'id' ? 'Sembunyikan akun demo' : 'Hide demo accounts') : (language === 'id' ? 'Gunakan akun demo' : 'Use demo account')}
-        </button>
-        {showDemo ? (
-          <div className="mt-2 grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={() => fillDemo('demo@minebotpanel.local', 'Demo12345')}
-              className="rounded-lg border border-white/10 bg-white/[0.02] px-2 py-2 text-[10px] text-slate-400 transition hover:border-brand-400/40 hover:text-white"
-            >
-              <span className="font-semibold text-brand-300">User</span>
-              <br />demo@minebotpanel.local
-            </button>
-            <button
-              type="button"
-              onClick={() => fillDemo('admin@minebotpanel.local', 'Admin12345')}
-              className="rounded-lg border border-white/10 bg-white/[0.02] px-2 py-2 text-[10px] text-slate-400 transition hover:border-brand-400/40 hover:text-white"
-            >
-              <span className="font-semibold text-violet-300">Admin</span>
-              <br />admin@minebotpanel.local
-            </button>
-          </div>
-        ) : null}
-      </div>
     </AuthShell>
   );
 }
