@@ -19,6 +19,12 @@ type OtpEmailInput = {
 
 let transporter: nodemailer.Transporter | null = null;
 
+/**
+ * Batasi waktu koneksi SMTP. Tanpa ini, request register bisa menunggu
+ * hingga timeout bawaan nodemailer (menit) saat SMTP tidak reachable.
+ */
+const SMTP_TIMEOUT_MS = 8_000;
+
 function hasSmtpConfig(): boolean {
   return Boolean(env.smtpHost && env.smtpFrom);
 }
@@ -45,6 +51,9 @@ function getTransporter(): nodemailer.Transporter {
     host: env.smtpHost,
     port: env.smtpPort,
     secure: env.smtpSecure,
+    connectionTimeout: SMTP_TIMEOUT_MS,
+    greetingTimeout: SMTP_TIMEOUT_MS,
+    socketTimeout: SMTP_TIMEOUT_MS,
     auth: env.smtpUser ? { user: env.smtpUser, pass: env.smtpPass } : undefined,
     dkim
   });
@@ -155,4 +164,21 @@ export async function sendPasswordResetOtpEmail(email: string, code: string): Pr
   });
 
   await sendMail({ to: email, subject, text, html });
+}
+
+/**
+ * Kirim OTP tanpa mem-blok response API. Kode OTP sudah tersimpan lebih dulu,
+ * jadi user bisa langsung melihat form verifikasi walaupun SMTP sedang lambat.
+ * Kegagalan kirim-email hanya dicatat di log; user bisa meminta kirim ulang.
+ */
+export function dispatchOtpEmail(
+  email: string,
+  code: string,
+  purpose: 'EMAIL_VERIFICATION' | 'PASSWORD_RESET' = 'EMAIL_VERIFICATION'
+): void {
+  const delivery =
+    purpose === 'PASSWORD_RESET' ? sendPasswordResetOtpEmail(email, code) : sendVerificationOtpEmail(email, code);
+  void delivery.catch((error: unknown) => {
+    console.error(`[mail] Gagal mengirim OTP (${purpose}) ke ${email}:`, error);
+  });
 }

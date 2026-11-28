@@ -7,7 +7,7 @@ import { store } from '../db/store';
 import { clearAuthCookie, requireAuth, setAuthCookie, signToken } from '../lib/auth';
 import { asyncHandler, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
 import { parseBody } from '../lib/http';
-import { sendPasswordResetOtpEmail, sendVerificationOtpEmail } from '../lib/mailer';
+import { dispatchOtpEmail } from '../lib/mailer';
 import { publicUser } from '../lib/views';
 import {
   forgotPasswordSchema,
@@ -20,7 +20,7 @@ import {
   verifyEmailSchema,
   verifyPasswordResetSchema
 } from '../lib/validation';
-import type { AuthedRequest, EmailVerificationOtpRecord, UserRecord } from '../types';
+import type { AuthedRequest, UserRecord } from '../types';
 
 const OTP_LENGTH = 6;
 const OTP_MAX_ATTEMPTS = 5;
@@ -31,7 +31,7 @@ function generateOtpCode(): string {
 }
 
 /** Sisa tunggu (detik) sebelum OTP baru boleh diminta. */
-function otpCooldownRemaining(latest: EmailVerificationOtpRecord | null): number {
+function otpCooldownRemaining(latest: { createdAt: string } | null): number {
   if (!latest) return 0;
   const elapsed = Date.now() - new Date(latest.createdAt).getTime();
   return Math.max(0, Math.ceil((OTP_RESEND_COOLDOWN_MS - elapsed) / 1000));
@@ -42,12 +42,12 @@ function hashOtp(email: string, code: string, purpose: 'EMAIL_VERIFICATION' | 'P
 }
 
 function matchesOtp(
-  otp: EmailVerificationOtpRecord,
+  codeHash: string,
   email: string,
   code: string,
   purpose: 'EMAIL_VERIFICATION' | 'PASSWORD_RESET'
 ): boolean {
-  const actual = Buffer.from(otp.codeHash);
+  const actual = Buffer.from(codeHash);
   const expected = Buffer.from(hashOtp(email, code, purpose));
   return actual.length === expected.length && crypto.timingSafeEqual(actual, expected);
 }
@@ -107,6 +107,11 @@ function verifyPasswordResetToken(token: string): PasswordResetTokenPayload | nu
   }
 }
 
+function otpExpiresAt(): string {
+  return new Date(Date.now() + env.otpExpiresMinutes * 60_000).toISOString();
+}
+
+/** OTP untuk user yang sudah ada (reset password / user lama belum verifikasi). */
 async function issueVerificationOtp(
   userId: string,
   email: string,
@@ -114,19 +119,59 @@ async function issueVerificationOtp(
 ): Promise<void> {
   await store.invalidateEmailVerificationOtps(userId, purpose);
   const code = generateOtpCode();
-  const expiresAt = new Date(Date.now() + env.otpExpiresMinutes * 60_000).toISOString();
   await store.createEmailVerificationOtp({
     userId,
     email,
     codeHash: hashOtp(email.toLowerCase(), code, purpose),
     purpose,
-    expiresAt
+    expiresAt: otpExpiresAt()
   });
-  if (purpose === 'PASSWORD_RESET') {
-    await sendPasswordResetOtpEmail(email, code);
-  } else {
-    await sendVerificationOtpEmail(email, code);
-  }
+  // Email dikirim di background agar endpoint tidak menunggu SMTP.
+  dispatchOtpEmail(email, code, purpose);
+}
+
+/**
+ * OTP untuk pendaftaran baru. Data calon user disimpan di tabel pending,
+ * bukan di `users`, sehingga akun belum ada sebelum OTP diverifikasi.
+ */
+async function issueRegistrationOtp(input: {
+  name: string;
+  email: string;
+  passwordHash: string;
+}): Promise<void> {
+  const code = generateOtpCode();
+  await store.upsertPendingRegistration({
+    name: input.name,
+    email: input.email,
+    passwordHash: input.passwordHash,
+    codeHash: hashOtp(input.email.toLowerCase(), code, 'EMAIL_VERIFICATION'),
+    expiresAt: otpExpiresAt()
+  });
+  dispatchOtpEmail(input.email, code, 'EMAIL_VERIFICATION');
+}
+
+/** Buat akun final (dan worker miliknya) setelah OTP terverifikasi. */
+async function activateRegistration(registration: {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+}): Promise<UserRecord> {
+  const user = await store.createUser({
+    name: registration.name,
+    email: registration.email,
+    passwordHash: registration.passwordHash,
+    emailVerified: true,
+    emailVerifiedAt: new Date().toISOString()
+  });
+  await store.createWorker({
+    userId: user.id,
+    name: `Worker ${user.name}`,
+    maxBots: user.botLimit,
+    status: 'OFFLINE'
+  });
+  await store.deletePendingRegistration(registration.id);
+  return user;
 }
 
 export function createAuthRoutes(manager: BotManager): Router {
@@ -138,46 +183,28 @@ export function createAuthRoutes(manager: BotManager): Router {
       const input = parseBody(registerSchema, req.body);
       const normalizedEmail = input.email.toLowerCase();
       const existing = await store.findUserByEmail(normalizedEmail);
-
-      if (existing?.emailVerified) {
-        throw conflict('Email sudah terdaftar', 'EMAIL_TAKEN');
+      if (existing) {
+        throw conflict(
+          existing.emailVerified
+            ? 'Email sudah terdaftar'
+            : 'Email ini masih menunggu verifikasi. Cek email Anda atau minta kode OTP baru.',
+          'EMAIL_TAKEN'
+        );
       }
 
-      let user = existing;
-      if (user && !user.emailVerified) {
-        const updated = await store.updateUser(user.id, {
-          name: input.name,
-          email: normalizedEmail,
-          password_hash: await bcrypt.hash(input.password, 10)
-        });
-        if (!updated) throw notFound('User tidak ditemukan');
-        user = updated;
-      } else {
-        user = await store.createUser({
-          name: input.name,
-          email: normalizedEmail,
-          passwordHash: await bcrypt.hash(input.password, 10),
-          emailVerified: false,
-          emailVerifiedAt: null
-        });
-        await store.createWorker({
-          userId: user.id,
-          name: `Worker ${user.name}`,
-          maxBots: user.botLimit,
-          status: 'OFFLINE'
-        });
-      }
-
-      await issueVerificationOtp(user.id, normalizedEmail);
-      await store.addSystemLog('INFO', `User mendaftar dan menunggu verifikasi email: ${normalizedEmail}`, {
-        userId: user.id
+      // Jangan buat user/worker di sini: akun baru dibuat setelah OTP benar.
+      await issueRegistrationOtp({
+        name: input.name,
+        email: normalizedEmail,
+        passwordHash: await bcrypt.hash(input.password, 10)
       });
 
       res.status(201).json({
         ok: true,
         verificationRequired: true,
         email: normalizedEmail,
-        expiresInMinutes: env.otpExpiresMinutes
+        expiresInMinutes: env.otpExpiresMinutes,
+        emailDelivery: 'queued'
       });
     })
   );
@@ -187,13 +214,36 @@ export function createAuthRoutes(manager: BotManager): Router {
     asyncHandler(async (req, res) => {
       const input = parseBody(verifyEmailSchema, req.body);
       const normalizedEmail = input.email.toLowerCase();
+
+      // Alur baru: akun belum ada sampai kode OTP ini benar.
+      const pending = await store.findPendingRegistrationByEmail(normalizedEmail);
+      if (pending) {
+        if (new Date(pending.expiresAt).getTime() < Date.now()) {
+          throw badRequest('Kode OTP sudah kedaluwarsa. Silakan minta kode baru.', 'OTP_EXPIRED');
+        }
+        if (pending.attempts >= OTP_MAX_ATTEMPTS) {
+          throw badRequest('Terlalu banyak percobaan OTP. Silakan minta kode baru.', 'OTP_TOO_MANY_ATTEMPTS');
+        }
+        if (!matchesOtp(pending.codeHash, normalizedEmail, input.code, 'EMAIL_VERIFICATION')) {
+          await store.incrementPendingRegistrationAttempts(pending.id);
+          throw badRequest('Kode OTP salah', 'INVALID_OTP');
+        }
+
+        const verifiedUser = await activateRegistration(pending);
+        const token = signToken(verifiedUser.id, verifiedUser.role);
+        setAuthCookie(res, token);
+        await store.addSystemLog('INFO', `User berhasil verifikasi email: ${verifiedUser.email}`, {
+          userId: verifiedUser.id
+        });
+        return res.json({ user: publicUser(verifiedUser), token, verified: true });
+      }
+
+      // Kompatibilitas dengan user lama yang dibuat sebelum alur pending.
       const user = await store.findUserByEmail(normalizedEmail);
       if (!user) throw badRequest('Kode OTP tidak valid atau sudah kedaluwarsa', 'INVALID_OTP');
-
       if (user.emailVerified) {
-        const token = signToken(user.id, user.role);
-        setAuthCookie(res, token);
-        return res.json({ user: publicUser(user), token, verified: true });
+        // Tidak pernah keluarkan session tanpa OTP, walau email sudah verified.
+        throw conflict('Email sudah terverifikasi. Silakan login.', 'ALREADY_VERIFIED');
       }
 
       const otp = await store.getLatestEmailVerificationOtp(user.id);
@@ -207,7 +257,7 @@ export function createAuthRoutes(manager: BotManager): Router {
         throw badRequest('Terlalu banyak percobaan OTP. Silakan minta kode baru.', 'OTP_TOO_MANY_ATTEMPTS');
       }
 
-      if (!matchesOtp(otp, normalizedEmail, input.code, 'EMAIL_VERIFICATION')) {
+      if (!matchesOtp(otp.codeHash, normalizedEmail, input.code, 'EMAIL_VERIFICATION')) {
         await store.incrementEmailVerificationOtpAttempts(otp.id);
         throw badRequest('Kode OTP salah', 'INVALID_OTP');
       }
@@ -236,10 +286,33 @@ export function createAuthRoutes(manager: BotManager): Router {
       const input = parseBody(resendVerificationSchema, req.body);
       const normalizedEmail = input.email.toLowerCase();
       const user = await store.findUserByEmail(normalizedEmail);
-      if (!user) throw notFound('Email tidak ditemukan', 'EMAIL_NOT_FOUND');
-      if (user.emailVerified) {
+      if (user?.emailVerified) {
         return res.json({ ok: true, alreadyVerified: true });
       }
+
+      const pending = await store.findPendingRegistrationByEmail(normalizedEmail);
+      if (pending) {
+        const retryAfterSeconds = otpCooldownRemaining(pending);
+        if (retryAfterSeconds > 0) {
+          throw badRequest(
+            `Kode OTP sudah dikirim. Coba lagi dalam ${retryAfterSeconds} detik.`,
+            'OTP_RESEND_COOLDOWN',
+            retryAfterSeconds
+          );
+        }
+        const code = generateOtpCode();
+        await store.upsertPendingRegistration({
+          name: pending.name,
+          email: pending.email,
+          passwordHash: pending.passwordHash,
+          codeHash: hashOtp(normalizedEmail, code, 'EMAIL_VERIFICATION'),
+          expiresAt: otpExpiresAt()
+        });
+        dispatchOtpEmail(normalizedEmail, code, 'EMAIL_VERIFICATION');
+        return res.json({ ok: true, emailDelivery: 'queued', expiresInMinutes: env.otpExpiresMinutes });
+      }
+
+      if (!user) throw notFound('Email tidak ditemukan', 'EMAIL_NOT_FOUND');
 
       const latest = await store.getLatestEmailVerificationOtp(user.id);
       const retryAfterSeconds = otpCooldownRemaining(latest);
@@ -252,7 +325,7 @@ export function createAuthRoutes(manager: BotManager): Router {
       }
 
       await issueVerificationOtp(user.id, normalizedEmail);
-      res.json({ ok: true, expiresInMinutes: env.otpExpiresMinutes });
+      res.json({ ok: true, emailDelivery: 'queued', expiresInMinutes: env.otpExpiresMinutes });
     })
   );
 
@@ -301,7 +374,7 @@ export function createAuthRoutes(manager: BotManager): Router {
       if (otp.attempts >= OTP_MAX_ATTEMPTS) {
         throw badRequest('Terlalu banyak percobaan OTP. Silakan minta kode baru.', 'OTP_TOO_MANY_ATTEMPTS');
       }
-      if (!matchesOtp(otp, normalizedEmail, input.code, 'PASSWORD_RESET')) {
+      if (!matchesOtp(otp.codeHash, normalizedEmail, input.code, 'PASSWORD_RESET')) {
         await store.incrementEmailVerificationOtpAttempts(otp.id);
         throw badRequest('Kode OTP salah', 'INVALID_OTP');
       }
@@ -361,8 +434,17 @@ export function createAuthRoutes(manager: BotManager): Router {
     '/login',
     asyncHandler(async (req, res) => {
       const input = parseBody(loginSchema, req.body);
-      const user = await store.findUserByEmail(input.email);
-      if (!user || !(await bcrypt.compare(input.password, user.passwordHash))) {
+      const normalizedEmail = input.email.toLowerCase();
+      const user = await store.findUserByEmail(normalizedEmail);
+      if (!user) {
+        // Pendaftaran baru belum membuat user; arahkan ke form OTP.
+        const pending = await store.findPendingRegistrationByEmail(normalizedEmail);
+        if (pending) {
+          throw forbidden('Email belum diverifikasi. Silakan masukkan kode OTP.', 'EMAIL_NOT_VERIFIED');
+        }
+        throw unauthorized('Email atau password salah', 'INVALID_CREDENTIALS');
+      }
+      if (!(await bcrypt.compare(input.password, user.passwordHash))) {
         throw unauthorized('Email atau password salah', 'INVALID_CREDENTIALS');
       }
       if (!user.emailVerified) {

@@ -70,6 +70,23 @@ export interface EmailVerificationOtpRecord {
   createdAt: string;
 }
 
+/**
+ * Pendaftaran yang masih menunggu OTP. User baru dibuat di tabel `users`
+ * setelah kode OTP berhasil diverifikasi, supaya data akun tidak masuk
+ * lebih awal dan tidak ada session yang bisa dipakai sebelum verifikasi.
+ */
+export interface PendingRegistrationRecord {
+  id: string;
+  name: string;
+  email: string;
+  passwordHash: string;
+  codeHash: string;
+  expiresAt: string;
+  attempts: number;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface ServerRecord {
   id: string;
   userId: string;

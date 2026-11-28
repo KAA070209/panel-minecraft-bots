@@ -110,6 +110,7 @@ function statusFromWorker(raw: string, startedAt: number): BotStatus {
   }
 }
 
+
 async function pushStatus(bot: RunningBot) {
   try {
     await reportStatus(bot.config.botId, {

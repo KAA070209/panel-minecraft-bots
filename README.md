@@ -224,7 +224,7 @@ npm run seed
 
 Semua endpoint diawali `/api`. Cookie `mbp_token` dikirim otomatis oleh browser.
 
-Pendaftaran wajib melalui dua langkah: `POST /auth/register` mengirim kode OTP 6 digit ke email (belum menghasilkan session), lalu `POST /auth/verify-email` memverifikasi kode tersebut dan menghasilkan token. User yang belum verifikasi tidak bisa login (`EMAIL_NOT_VERIFIED`). Lupa kata sandi memakai tiga langkah: `POST /auth/forgot-password` mengirim OTP, `POST /auth/verify-password-reset-otp` menukar OTP dengan token reset sekali pakai, lalu `POST /auth/reset-password` menyimpan kata sandi baru memakai token tersebut. Tanpa `SMTP_HOST`, kode OTP dicetak di log backend untuk keperluan development.
+Pendaftaran wajib melalui dua langkah: `POST /auth/register` menyimpan data pendaftaran sementara dan mengirim kode OTP 6 digit ke email (belum membuat user/session), lalu `POST /auth/verify-email` memverifikasi kode tersebut, membuat akun, dan menghasilkan token. Data akun baru masuk database hanya setelah OTP benar. Email OTP dikirim di background supaya request tidak lama saat SMTP lambat; `POST /auth/resend-verification` bisa dipakai jika email belum sampai (cooldown 60 detik). User yang belum verifikasi tidak bisa login (`EMAIL_NOT_VERIFIED`). Lupa kata sandi memakai tiga langkah: `POST /auth/forgot-password` mengirim OTP, `POST /auth/verify-password-reset-otp` menukar OTP dengan token reset sekali pakai, lalu `POST /auth/reset-password` menyimpan kata sandi baru memakai token tersebut. Tanpa `SMTP_HOST`, kode OTP dicetak di log backend untuk keperluan development.
 
 ### Auth
 

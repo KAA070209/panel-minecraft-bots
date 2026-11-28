@@ -127,6 +127,21 @@ CREATE TABLE IF NOT EXISTS email_verification_otps (
 CREATE INDEX IF NOT EXISTS idx_email_otps_user ON email_verification_otps(user_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_email_otps_email ON email_verification_otps(email);
 
+-- Pendaftaran pending: akun dibuat hanya setelah OTP terverifikasi.
+CREATE TABLE IF NOT EXISTS pending_registrations (
+  id TEXT PRIMARY KEY,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  password_hash TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  expires_at TEXT NOT NULL,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_pending_registrations_email ON pending_registrations(email);
+
 CREATE TABLE IF NOT EXISTS system_logs (
   id TEXT PRIMARY KEY,
   level TEXT NOT NULL,

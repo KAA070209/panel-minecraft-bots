@@ -8,6 +8,8 @@ export interface RegisterResult {
   verificationRequired: true;
   email: string;
   expiresInMinutes: number;
+  /** Email OTP dikirim di background agar response register tidak menunggu SMTP. */
+  emailDelivery?: 'queued' | 'sent';
 }
 
 interface AuthContextValue {

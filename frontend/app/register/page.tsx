@@ -67,7 +67,11 @@ export default function RegisterPage() {
       const result = await register({ name, email, password, confirmPassword });
       setPendingEmail(result.email);
       setStep('verify');
-      setInfo(language === 'id' ? `Kode OTP telah dikirim ke ${result.email}. Berlaku ${result.expiresInMinutes} menit.` : `OTP code sent to ${result.email}. Valid for ${result.expiresInMinutes} minutes.`);
+      setInfo(
+        language === 'id'
+          ? `Kode OTP sedang dikirim ke ${result.email}. Jika belum masuk, gunakan tombol Kirim ulang OTP. Kode berlaku ${result.expiresInMinutes} menit.`
+          : `OTP code is being sent to ${result.email}. If it does not arrive, use Resend OTP. Valid for ${result.expiresInMinutes} minutes.`
+      );
     } catch (err) {
       setError(err instanceof Error ? err.message : (language === 'id' ? 'Gagal mendaftar. Coba lagi.' : 'Registration failed. Please try again.'));
     } finally {

@@ -64,9 +64,6 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   const dbPath = path.resolve(backendDir, rawUrl.replace(/^file:/i, '') || './data/minebotpanel.db');
   fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   const db = new DatabaseSync(dbPath);
-  const userColumns = db.prepare('PRAGMA table_info(users)').all();
-  const hasPlanSelected = userColumns.some((column) => column.name === 'plan_selected');
-
   const tableNames = db.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map((r) => r.name);
   if (tableNames.includes('bots')) {
     const botColumns = db.prepare('PRAGMA table_info(bots)').all().map((c) => c.name);
@@ -85,7 +82,10 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   ]) {
     if (!orderColumns.includes(name)) db.exec(`ALTER TABLE orders ADD COLUMN ${name} ${type}`);
   }
-  if (!hasPlanSelected) {
+  // Cek setelah schema dijalankan: pada database baru kolom sudah dibuat
+  // oleh CREATE TABLE, sehingga ALTER TABLE akan error duplicate column.
+  const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userColumns.includes('plan_selected')) {
     db.exec('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
     db.exec('UPDATE users SET plan_selected = 1');
   }

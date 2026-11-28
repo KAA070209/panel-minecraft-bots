@@ -17,6 +17,7 @@ import type {
   EmailVerificationOtpRecord,
   OrderRecord,
   OrderStatus,
+  PendingRegistrationRecord,
   Role,
   ServerRecord,
   SystemLogRecord,
@@ -110,6 +111,20 @@ function mapEmailVerificationOtp(row: Row): EmailVerificationOtpRecord {
     consumedAt: row.consumed_at ? str(row.consumed_at) : null,
     attempts: num(row.attempts),
     createdAt: str(row.created_at)
+  };
+}
+
+function mapPendingRegistration(row: Row): PendingRegistrationRecord {
+  return {
+    id: str(row.id),
+    name: str(row.name),
+    email: str(row.email),
+    passwordHash: str(row.password_hash),
+    codeHash: str(row.code_hash),
+    expiresAt: str(row.expires_at),
+    attempts: num(row.attempts),
+    createdAt: str(row.created_at),
+    updatedAt: str(row.updated_at)
   };
 }
 
@@ -316,6 +331,32 @@ async function migrateEmailVerification(): Promise<void> {
   }
 }
 
+/** Tabel pendaftaran pending dipakai sebelum user dibuat setelah verifikasi OTP. */
+async function migratePendingRegistrations(): Promise<void> {
+  const schema = `
+    CREATE TABLE IF NOT EXISTS pending_registrations (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL,
+      email TEXT NOT NULL UNIQUE,
+      password_hash TEXT NOT NULL,
+      code_hash TEXT NOT NULL,
+      expires_at TEXT NOT NULL,
+      attempts INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    )
+  `;
+  const emailIndex = 'CREATE INDEX IF NOT EXISTS idx_pending_registrations_email ON pending_registrations(email)';
+
+  if (pool) {
+    await pool.query(schema);
+    await pool.query(emailIndex);
+    return;
+  }
+  if (!sqlite) return;
+  sqlite.exec(`${schema}; ${emailIndex}`);
+}
+
 /**
  * Tabel orders dipakai untuk antrian / riwayat pembayaran paket sebelum
  * paket dipilih. Tabel baru (CREATE TABLE IF NOT EXISTS) aman dijalankan ulang.
@@ -465,6 +506,7 @@ export const store = {
     }
     await migratePlanSelection();
     await migrateEmailVerification();
+    await migratePendingRegistrations();
     await migrateOrders();
     await migrateDuitkuPaymentFields();
     await migrateWorkers();
@@ -614,6 +656,42 @@ export const store = {
       [userId, purpose, sinceIso]
     );
     return num(rows[0]?.total);
+  },
+
+  // ---- pending registrations ---------------------------------------------
+  async findPendingRegistrationByEmail(email: string): Promise<PendingRegistrationRecord | null> {
+    const rows = await query('SELECT * FROM pending_registrations WHERE lower(email) = lower(?) LIMIT 1', [email]);
+    return rows[0] ? mapPendingRegistration(rows[0]) : null;
+  },
+
+  async upsertPendingRegistration(input: {
+    name: string;
+    email: string;
+    passwordHash: string;
+    codeHash: string;
+    expiresAt: string;
+  }): Promise<PendingRegistrationRecord> {
+    const now = new Date().toISOString();
+    await exec('DELETE FROM pending_registrations WHERE lower(email) = lower(?)', [input.email]);
+    const id = crypto.randomUUID();
+    await exec(
+      `INSERT INTO pending_registrations (id, name, email, password_hash, code_hash, expires_at, attempts, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)`,
+      [id, input.name, input.email.toLowerCase(), input.passwordHash, input.codeHash, input.expiresAt, now, now]
+    );
+    return (await this.findPendingRegistrationByEmail(input.email))!;
+  },
+
+  async incrementPendingRegistrationAttempts(id: string): Promise<void> {
+    await exec('UPDATE pending_registrations SET attempts = attempts + 1 WHERE id = ?', [id]);
+  },
+
+  async deletePendingRegistration(id: string): Promise<void> {
+    await exec('DELETE FROM pending_registrations WHERE id = ?', [id]);
+  },
+
+  async deletePendingRegistrationByEmail(email: string): Promise<void> {
+    await exec('DELETE FROM pending_registrations WHERE lower(email) = lower(?)', [email]);
   },
 
   // ---- servers -----------------------------------------------------------
