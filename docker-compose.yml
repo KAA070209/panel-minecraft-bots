@@ -71,8 +71,6 @@ services:
       - sh
       - -c
       - |
-        npm run setup --workspace backend &&
-        if [ "$$BOOTSTRAP_ADMIN" = "true" ]; then npm run seed:admin --workspace backend; fi &&
         if [ "$$SEED_DEMO" = "true" ]; then npm run seed --workspace backend; fi &&
         npm run start --workspace backend
     cpus: 2

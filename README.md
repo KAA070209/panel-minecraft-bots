@@ -100,6 +100,8 @@ npm run start
 npm run start:frontend
 ```
 
+`npm run start` pada backend menjalankan `setup` dan bootstrap admin otomatis sebelum API aktif, jadi tetap bekerja pada platform deploy yang hanya memanggil perintah `start`. Set `BOOTSTRAP_ADMIN=false` untuk menonaktifkannya.
+
 ## Akun admin & demo
 
 Jalankan `npm run seed:admin` untuk memastikan satu akun ADMIN tersedia. Di Docker, perintah ini dijalankan otomatis saat container backend start selama `BOOTSTRAP_ADMIN=true` (default). Perintah ini idempoten: password admin yang sudah ada tidak akan ditimpa.
