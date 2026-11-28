@@ -1,54 +1,72 @@
-export interface ControlResponse {
+import type { WorkerRecord } from '../types';
+import { env } from '../config/env';
+
+export interface WorkerApiResponse {
   ok?: boolean;
-  command?: string;
-  targets?: string[];
-  results?: Array<{ name: string; ok: boolean; lines: string[] }>;
   error?: string;
+  code?: string;
+  status?: string;
+  containerId?: string | null;
+  detail?: Record<string, unknown>;
+  logs?: Array<{ level: string; message: string; createdAt?: string }>;
   [key: string]: unknown;
 }
 
-export async function controlRequest(
-  port: number,
-  token: string,
-  path: string,
-  method: 'GET' | 'POST' = 'GET',
-  body?: unknown
-): Promise<ControlResponse> {
-  const response = await fetch(`http://127.0.0.1:${port}${path}`, {
-    method,
+function workerBaseUrl(worker: WorkerRecord): string {
+  const raw = String(worker.host || '').trim();
+  if (!raw) throw new Error(`Worker ${worker.id} tidak memiliki host`);
+  if (/^https?:\/\//i.test(raw)) return raw.replace(/\/+$/, '');
+  return `http://${raw.replace(/\/+$/, '')}`;
+}
+
+async function workerFetch(worker: WorkerRecord, path: string, init?: RequestInit): Promise<WorkerApiResponse> {
+  const url = `${workerBaseUrl(worker)}${path}`;
+  const response = await fetch(url, {
+    ...init,
     headers: {
-      Authorization: `Bearer ${token}`,
-      'Content-Type': 'application/json'
+      Authorization: `Bearer ${env.workerSecret}`,
+      'Content-Type': 'application/json',
+      'x-worker-id': worker.id,
+      ...(init?.headers || {})
     },
-    body: body === undefined ? undefined : JSON.stringify(body),
-    signal: AbortSignal.timeout(6000)
+    signal: init?.signal ?? AbortSignal.timeout(10000)
   });
-  const data = (await response.json().catch(() => ({}))) as ControlResponse;
-  if (!response.ok) throw new Error(data.error || `Worker merespons ${response.status}`);
+  const data = (await response.json().catch(() => ({}))) as WorkerApiResponse;
+  if (!response.ok) {
+    throw new Error(data.error || `Worker ${worker.id} merespons ${response.status}`);
+  }
   return data;
 }
 
-export function parseStatusLines(lines: string[]): Record<string, string> {
-  const result: Record<string, string> = {};
-  for (const line of lines || []) {
-    const match = String(line).match(/^\s*([^:]+?)\s*:\s*(.*)$/);
-    if (match) result[match[1].trim().toLowerCase()] = match[2].trim();
-  }
-  return result;
+export async function workerStartBot(worker: WorkerRecord, payload: Record<string, unknown>) {
+  return workerFetch(worker, '/internal/bots/start', { method: 'POST', body: JSON.stringify(payload) });
 }
 
-export function parseUptime(value: string | undefined): number {
-  if (!value || /^n\/a$/i.test(value)) return 0;
-  let ms = 0;
-  const patterns: Array<[RegExp, number]> = [
-    [/(\d+)\s*d/i, 86400000],
-    [/(\d+)\s*h/i, 3600000],
-    [/(\d+)\s*m(?!s)/i, 60000],
-    [/(\d+)\s*s/i, 1000]
-  ];
-  for (const [regex, multiplier] of patterns) {
-    const match = value.match(regex);
-    if (match) ms += Number(match[1]) * multiplier;
-  }
-  return ms;
+export async function workerStopBot(worker: WorkerRecord, botId: string, reason?: string) {
+  return workerFetch(worker, `/internal/bots/${encodeURIComponent(botId)}/stop`, {
+    method: 'POST',
+    body: JSON.stringify({ reason })
+  });
+}
+
+export async function workerRestartBot(worker: WorkerRecord, botId: string) {
+  return workerFetch(worker, `/internal/bots/${encodeURIComponent(botId)}/restart`, {
+    method: 'POST',
+    body: JSON.stringify({})
+  });
+}
+
+export async function workerCommand(worker: WorkerRecord, botId: string, line: string) {
+  return workerFetch(worker, `/internal/bots/${encodeURIComponent(botId)}/command`, {
+    method: 'POST',
+    body: JSON.stringify({ line })
+  });
+}
+
+export async function workerBotStatus(worker: WorkerRecord, botId: string) {
+  return workerFetch(worker, `/internal/bots/${encodeURIComponent(botId)}/status`);
+}
+
+export async function workerHealth(worker: WorkerRecord) {
+  return workerFetch(worker, '/health');
 }

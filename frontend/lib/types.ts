@@ -16,8 +16,10 @@ export interface User {
   role: Role;
   plan: string;
   botLimit: number;
+  planSelected: boolean;
   active: boolean;
   notificationEnabled: boolean;
+  emailVerified: boolean;
   createdAt: string;
 }
 
@@ -114,4 +116,35 @@ export interface ControlResult {
   targets?: string[];
   results?: Array<{ name: string; ok: boolean; lines: string[] }>;
   error?: string;
+}
+
+export type OrderStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'EXPIRED';
+
+export interface PaymentOrder {
+  id: string;
+  userId: string;
+  plan: string;
+  amount: number;
+  status: OrderStatus;
+  paymentMethod: string | null;
+  paymentReference: string | null;
+  paymentUrl: string | null;
+  qrString: string | null;
+  vaNumber: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface PaymentCheckout {
+  order: PaymentOrder;
+  paymentUrl: string | null;
+  qrString: string | null;
+  vaNumber: string | null;
+  reference: string | null;
+  amount: number;
+}
+
+export interface PaymentStatusResponse {
+  order: PaymentOrder;
+  verificationError: string | null;
 }

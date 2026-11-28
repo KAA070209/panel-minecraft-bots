@@ -8,8 +8,11 @@ CREATE TABLE IF NOT EXISTS users (
   role TEXT NOT NULL DEFAULT 'USER',
   plan TEXT NOT NULL DEFAULT 'free',
   bot_limit INTEGER NOT NULL DEFAULT 1,
+  plan_selected INTEGER NOT NULL DEFAULT 0,
   active INTEGER NOT NULL DEFAULT 1,
   notification_enabled INTEGER NOT NULL DEFAULT 1,
+  email_verified INTEGER NOT NULL DEFAULT 0,
+  email_verified_at TEXT,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );
@@ -28,11 +31,32 @@ CREATE TABLE IF NOT EXISTS servers (
 
 CREATE INDEX IF NOT EXISTS idx_servers_user ON servers(user_id);
 
+CREATE TABLE IF NOT EXISTS workers (
+  id TEXT PRIMARY KEY,
+  user_id TEXT,
+  name TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'OFFLINE',
+  host TEXT NOT NULL DEFAULT '',
+  secret_hash TEXT,
+  max_bots INTEGER NOT NULL DEFAULT 10,
+  active_bots INTEGER NOT NULL DEFAULT 0,
+  cpu_usage REAL NOT NULL DEFAULT 0,
+  memory_usage REAL NOT NULL DEFAULT 0,
+  last_heartbeat TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_workers_status ON workers(status);
+
 CREATE TABLE IF NOT EXISTS bots (
   id TEXT PRIMARY KEY,
   user_id TEXT NOT NULL,
   name TEXT NOT NULL,
   server_id TEXT,
+  worker_id TEXT,
+  container_id TEXT,
   host TEXT NOT NULL,
   port INTEGER NOT NULL,
   minecraft_version TEXT NOT NULL,
@@ -49,11 +73,13 @@ CREATE TABLE IF NOT EXISTS bots (
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
-  FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE SET NULL
+  FOREIGN KEY (server_id) REFERENCES servers(id) ON DELETE SET NULL,
+  FOREIGN KEY (worker_id) REFERENCES workers(id) ON DELETE SET NULL
 );
 
 CREATE INDEX IF NOT EXISTS idx_bots_user ON bots(user_id);
 CREATE INDEX IF NOT EXISTS idx_bots_status ON bots(status);
+CREATE INDEX IF NOT EXISTS idx_bots_worker ON bots(worker_id);
 
 CREATE TABLE IF NOT EXISTS bot_logs (
   id TEXT PRIMARY KEY,
@@ -65,6 +91,41 @@ CREATE TABLE IF NOT EXISTS bot_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_bot_logs_bot ON bot_logs(bot_id, created_at);
+
+CREATE TABLE IF NOT EXISTS orders (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  plan TEXT NOT NULL,
+  amount INTEGER NOT NULL DEFAULT 0,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  payment_method TEXT,
+  payment_reference TEXT,
+  payment_url TEXT,
+  qr_string TEXT,
+  va_number TEXT,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_orders_user ON orders(user_id);
+CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+
+CREATE TABLE IF NOT EXISTS email_verification_otps (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  email TEXT NOT NULL,
+  code_hash TEXT NOT NULL,
+  purpose TEXT NOT NULL DEFAULT 'EMAIL_VERIFICATION',
+  expires_at TEXT NOT NULL,
+  consumed_at TEXT,
+  attempts INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_email_otps_user ON email_verification_otps(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_email_otps_email ON email_verification_otps(email);
 
 CREATE TABLE IF NOT EXISTS system_logs (
   id TEXT PRIMARY KEY,

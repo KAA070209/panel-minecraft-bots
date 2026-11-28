@@ -4,12 +4,20 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useState } 
 import { api, ApiError } from '@/lib/api';
 import type { User } from '@/lib/types';
 
+export interface RegisterResult {
+  verificationRequired: true;
+  email: string;
+  expiresInMinutes: number;
+}
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   refresh: () => Promise<User | null>;
   login: (email: string, password: string) => Promise<User>;
-  register: (input: { name: string; email: string; password: string; confirmPassword: string }) => Promise<User>;
+  register: (input: { name: string; email: string; password: string; confirmPassword: string }) => Promise<RegisterResult>;
+  verifyEmail: (input: { email: string; code: string }) => Promise<User>;
+  resendVerification: (email: string) => Promise<{ ok: boolean; expiresInMinutes?: number; alreadyVerified?: boolean }>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
 }
@@ -48,12 +56,24 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const register = useCallback(
     async (input: { name: string; email: string; password: string; confirmPassword: string }) => {
-      const data = await api<{ user: User }>('/api/auth/register', { method: 'POST', body: input });
-      setUser(data.user);
-      return data.user;
+      const data = await api<RegisterResult>('/api/auth/register', { method: 'POST', body: input });
+      return data;
     },
     []
   );
+
+  const verifyEmail = useCallback(async (input: { email: string; code: string }) => {
+    const data = await api<{ user: User }>('/api/auth/verify-email', { method: 'POST', body: input });
+    setUser(data.user);
+    return data.user;
+  }, []);
+
+  const resendVerification = useCallback(async (email: string) => {
+    return api<{ ok: boolean; expiresInMinutes?: number; alreadyVerified?: boolean }>(
+      '/api/auth/resend-verification',
+      { method: 'POST', body: { email } }
+    );
+  }, []);
 
   const logout = useCallback(async () => {
     await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
@@ -61,8 +81,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, refresh, login, register, logout, setUser }),
-    [user, loading, refresh, login, register, logout]
+    () => ({ user, loading, refresh, login, register, verifyEmail, resendVerification, logout, setUser }),
+    [user, loading, refresh, login, register, verifyEmail, resendVerification, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

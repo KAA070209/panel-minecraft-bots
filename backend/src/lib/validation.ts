@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { PLAN_IDS } from './plans';
 
 export const MINECRAFT_VERSIONS = [
   '1.21.4',
@@ -43,6 +44,35 @@ export const loginSchema = z.object({
   password: z.string().min(1, 'Password wajib diisi')
 });
 
+export const verifyEmailSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email tidak valid'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Kode OTP harus 6 digit')
+});
+
+export const resendVerificationSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email tidak valid')
+});
+
+export const forgotPasswordSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email tidak valid')
+});
+
+export const verifyPasswordResetSchema = z.object({
+  email: z.string().trim().toLowerCase().email('Email tidak valid'),
+  code: z.string().trim().regex(/^\d{6}$/, 'Kode OTP harus 6 digit')
+});
+
+export const resetPasswordSchema = z
+  .object({
+    resetToken: z.string().trim().min(20, 'Token reset tidak valid').max(2048),
+    newPassword: z.string().min(8, 'Password minimal 8 karakter').max(72),
+    confirmPassword: z.string()
+  })
+  .refine((data) => data.newPassword === data.confirmPassword, {
+    message: 'Konfirmasi password tidak cocok',
+    path: ['confirmPassword']
+  });
+
 export const profileSchema = z.object({
   name: z.string().trim().min(3).max(40).optional(),
   email: z.string().trim().toLowerCase().email('Email tidak valid').optional(),
@@ -86,11 +116,63 @@ export const commandSchema = z.object({
   line: z.string().trim().min(1, 'Perintah wajib diisi').max(200)
 });
 
+export const selectPlanSchema = z.object({
+  plan: z.enum(PLAN_IDS)
+});
+
+export const checkoutSchema = z.object({
+  plan: z.enum(PLAN_IDS),
+  paymentMethod: z.string().trim().min(2).max(2).transform((value) => value.toUpperCase())
+});
+
+export const orderIdSchema = z.object({
+  id: z.string().trim().min(1, 'Order id wajib diisi').max(128)
+});
+
 export const adminUserSchema = z.object({
   active: z.boolean().optional(),
   role: z.enum(['USER', 'ADMIN']).optional(),
   botLimit: z.coerce.number().int().min(1).max(100).optional(),
-  plan: z.string().trim().min(1).max(40).optional()
+  plan: z.enum(PLAN_IDS).optional()
+});
+
+export const workerRegisterSchema = z.object({
+  id: z.string().trim().min(1).max(128).optional(),
+  name: z.string().trim().min(2).max(80),
+  host: z.string().trim().min(1).max(255),
+  maxBots: z.coerce.number().int().min(1).max(500).default(10)
+});
+
+export const workerHeartbeatSchema = z.object({
+  workerId: z.string().trim().min(1).optional(),
+  status: z.enum(['ONLINE', 'BUSY', 'OFFLINE', 'DRAINING', 'ERROR']).optional(),
+  cpuUsage: z.coerce.number().min(0).max(100).optional(),
+  memoryUsage: z.coerce.number().min(0).max(100).optional(),
+  activeBotCount: z.coerce.number().int().min(0).optional(),
+  maxBotCount: z.coerce.number().int().min(1).max(500).optional(),
+  host: z.string().trim().max(255).optional(),
+  bots: z
+    .array(
+      z.object({
+        botId: z.string().trim().min(1),
+        status: z.string().trim().optional(),
+        containerId: z.string().trim().nullable().optional(),
+        detail: z.record(z.unknown()).optional()
+      }).passthrough()
+    )
+    .optional()
+});
+
+export const workerStatusSchema = z.object({
+  status: z.string().trim().min(1),
+  containerId: z.string().trim().nullable().optional(),
+  detail: z.record(z.unknown()).optional()
+}).passthrough();
+
+export const workerLogSchema = z.object({
+  level: z.string().trim().max(20).default('INFO'),
+  message: z.string().trim().min(1).max(4000),
+  createdAt: z.string().optional()
 });
 
 export type RegisterInput = z.infer<typeof registerSchema>;

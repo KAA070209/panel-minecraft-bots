@@ -17,12 +17,53 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { controlBot } from '@/lib/botActions';
+import { useLanguage } from '@/components/LanguageProvider';
+import { t } from '@/components/landing/copy';
 import type { Bot, BotLog, BotStatus, ControlResult } from '@/lib/types';
 import { formatDate, logTone } from '@/lib/utils';
 import { Button, Card, DashboardHeader, PageLoader, StatusBadge } from '@/components/ui';
 import { useBotEvents } from '@/components/useBotEvents';
 
 const QUICK_COMMANDS = ['status', 'pos', 'inv', 'farm', 'fish', 'say Halo dari panel'];
+
+const BOT_COMMANDS = [
+  { cmd: '!help', desc: 'daftar perintah' },
+  { cmd: '!status [nama]', desc: 'status koneksi' },
+  { cmd: '!pos [nama]', desc: 'posisi, health, food' },
+  { cmd: '!stats [nama]', desc: 'statistik AFK/pukul/panah/panen' },
+  { cmd: '!look [nama] <yaw> [pitch]', desc: 'putar kepala' },
+  { cmd: '!walk [nama] <arah> [ms]', desc: 'gerakkan bot' },
+  { cmd: '!halts [nama]', desc: 'hentikan gerakan' },
+  { cmd: '!idle [nama]', desc: 'faksa aksi anti-AFK' },
+  { cmd: '!eat [nama]', desc: 'faksa makan' },
+  { cmd: '!rescue [nama]', desc: 'selamatkan dari bahaya' },
+  { cmd: '!attack [nama|all] [on|off]', desc: 'pukul mob otomatis' },
+  { cmd: '!archery [nama|all] [on|off]', desc: 'tembak mob pakai bow' },
+  { cmd: '!archeryon [nama|all]', desc: 'nyalakan auto-archery' },
+  { cmd: '!archeryoff [nama|all]', desc: 'matikan auto-archery' },
+  { cmd: '!buy [nama|all]', desc: 'beli item shop' },
+  { cmd: '!dump [nama|all]', desc: 'buang isi inventory' },
+  { cmd: '!inv [nama] [filter] [max]', desc: 'lihat isi inventory' },
+  { cmd: '!invall [filter] [max]', desc: 'inventory semua bot' },
+  { cmd: '!harvest [nama|all]', desc: 'panen lahan sekarang' },
+  { cmd: '!harveststop [nama|all]', desc: 'batalkan siklus panen' },
+  { cmd: '!farm [nama|all] [on|off]', desc: 'status auto-panen' },
+  { cmd: '!farmon [nama|all]', desc: 'nyalakan auto-panen' },
+  { cmd: '!farmoff [nama|all]', desc: 'matikan auto-panen' },
+  { cmd: '!fish [nama|all] [on|off]', desc: 'status auto-mancing' },
+  { cmd: '!fishon [nama|all]', desc: 'nyalakan auto-mancing' },
+  { cmd: '!fishoff [nama|all]', desc: 'matikan auto-mancing' },
+  { cmd: '!forage [nama|all] [on|off]', desc: 'status auto-foraging (tebang log pakai kapak)' },
+  { cmd: '!forageon [nama|all]', desc: 'nyalakan auto-foraging' },
+  { cmd: '!forageoff [nama|all]', desc: 'matikan auto-foraging' },
+  { cmd: '!stop [nama|all]', desc: 'berhenti total (panen, pukul, panah, mancing, mining, foraging, gerak)' },
+  { cmd: '!say [nama] <pesan>', desc: 'kirim chat' },
+  { cmd: '!sayall <pesan>', desc: 'chat ke semua bot' },
+  { cmd: '!solve [nama] <soal>', desc: 'jawab soal (tidak dikirim ke server)' },
+  { cmd: '!id', desc: 'ID channel/server + daftar channel yang diizinkan' },
+  { cmd: '!restart [nama|all]', desc: 'sambung ulang bot' },
+  { cmd: '!shutdown <nama>', desc: 'matikan satu bot' }
+];
 
 function makeLog(botId: string, level: string, message: string): BotLog {
   return {
@@ -37,6 +78,7 @@ function makeLog(botId: string, level: string, message: string): BotLog {
 export default function BotConsolePage() {
   const params = useParams();
   const id = String(params.id || '');
+  const { language } = useLanguage();
   const [bot, setBot] = useState<Bot | null>(null);
   const [logs, setLogs] = useState<BotLog[]>([]);
   const [command, setCommand] = useState('');
@@ -54,7 +96,7 @@ export default function BotConsolePage() {
       setBot(botData.bot);
       setLogs(logData.logs);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat konsol.');
+      setError(err instanceof Error ? err.message : t('Gagal memuat konsol.', language));
     }
   }, [id]);
 
@@ -93,11 +135,11 @@ export default function BotConsolePage() {
     setError('');
     try {
       await apiFetch<ControlResult>(`/api/bots/${id}/command`, { method: 'POST', body: { line } });
-      setLogs((current) => [...current.slice(-499), makeLog(id, 'OK', `perintah terkirim: ${line}`)]);
+      setLogs((current) => [...current.slice(-499), makeLog(id, 'OK', t('perintah terkirim: {line}', language, { line }))]);
       if (lineValue === undefined) setCommand('');
       if (!connected) await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal mengirim perintah.');
+      setError(err instanceof Error ? err.message : t('Gagal mengirim perintah.', language));
     } finally {
       setBusy(false);
     }
@@ -116,40 +158,44 @@ export default function BotConsolePage() {
     }
   };
 
-  if (!bot) return <PageLoader label="Memuat konsol..." error={error} />;
+  if (!bot) return <PageLoader label={t('Memuat konsol...', language)} error={error} />;
 
   return (
     <div className="space-y-6">
       <DashboardHeader
-        title={`Konsol · ${bot.name}`}
+        title={t('Konsol · {name}', language, { name: bot.name })}
         subtitle={`${bot.serverName || `${bot.host}:${bot.port}`} · ${bot.username}`}
         actions={
           <>
             <Link href="/dashboard/bots">
-              <Button variant="outline" icon={<ArrowLeft className="h-4 w-4" />}>Kembali</Button>
+              <Button variant="outline" icon={<ArrowLeft className="h-4 w-4" />}>{t('Kembali', language)}</Button>
             </Link>
             <span className="inline-flex items-center gap-2 rounded-full bg-white/5 px-3 py-1.5 text-xs text-slate-300">
               <StatusBadge status={bot.status as BotStatus} />
             </span>
             <span
-              className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs ${
+              className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs transition-colors duration-300 ${
                 connected ? 'bg-emerald-500/10 text-emerald-300' : 'bg-rose-500/10 text-rose-300'
               }`}
             >
+              <span className="relative flex h-2 w-2">
+                <span className={`absolute inline-flex h-full w-full rounded-full ${connected ? 'animate-ping bg-emerald-400 opacity-60' : 'bg-rose-400 opacity-40'}`} />
+                <span className={`relative inline-flex h-2 w-2 rounded-full ${connected ? 'bg-emerald-400' : 'bg-rose-400'}`} />
+              </span>
               {connected ? <Wifi className="h-3.5 w-3.5" /> : <WifiOff className="h-3.5 w-3.5" />}
-              {connected ? 'Live' : 'Menyambung...'}
+              {connected ? 'Live' : t('Menyambung...', language)}
             </span>
           </>
         }
       />
 
-      {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
 
-      <Card className="overflow-hidden">
+      <Card className="overflow-hidden smooth-card">
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
           <div className="flex items-center gap-2 text-sm font-medium text-white">
-            <TerminalSquare className="h-4 w-4 text-brand-400" /> Live output
-            <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-normal text-slate-500">{logs.length} baris</span>
+            <TerminalSquare className="h-4 w-4 text-brand-400" /> {t('Live output', language)}
+            <span className="rounded-full bg-white/5 px-2 py-0.5 text-[11px] font-normal text-slate-500">{t('{count} baris', language, { count: logs.length })}</span>
           </div>
           <div className="flex flex-wrap items-center gap-2">
             {bot.status === 'ONLINE' ? (
@@ -158,17 +204,17 @@ export default function BotConsolePage() {
               <Button variant="outline" size="sm" loading={busy} onClick={() => void act('start')} icon={<Play className="h-3.5 w-3.5" />}>Start</Button>
             )}
             <Button variant="outline" size="sm" loading={busy} onClick={() => void act('restart')} icon={<RotateCcw className="h-3.5 w-3.5" />}>Restart</Button>
-            <Button variant="ghost" size="sm" onClick={() => setLogs([])} icon={<Eraser className="h-3.5 w-3.5" />}>Bersihkan tampilan</Button>
+            <Button variant="ghost" size="sm" onClick={() => setLogs([])} icon={<Eraser className="h-3.5 w-3.5" />}>{t('Bersihkan tampilan', language)}</Button>
           </div>
         </div>
 
         <div className="h-[52vh] min-h-[320px] overflow-y-auto bg-black/40 px-4 py-4 font-mono text-xs leading-relaxed sm:text-[13px]">
           {logs.length === 0 ? (
-            <p className="text-slate-600">Belum ada log. Jalankan bot untuk melihat aktivitas di sini.</p>
+            <p className="text-slate-600">{t('Belum ada log. Jalankan bot untuk melihat aktivitas di sini.', language)}</p>
           ) : (
             logs.map((log) => (
-              <div key={log.id} className="flex gap-2 border-b border-white/[0.02] py-0.5">
-                <span className="shrink-0 text-slate-600">{formatDate(log.createdAt)}</span>
+              <div key={log.id} className="log-enter flex gap-2 border-b border-white/[0.02] py-0.5 transition-colors duration-150 hover:bg-white/[0.02]">
+                <span className="shrink-0 tabular-nums text-slate-600">{formatDate(log.createdAt, language)}</span>
                 <span className={`shrink-0 font-semibold ${logTone(log.level)}`}>{log.level.padEnd(5, ' ')}</span>
                 <span className="whitespace-pre-wrap break-all text-slate-300">{log.message}</span>
               </div>
@@ -190,13 +236,13 @@ export default function BotConsolePage() {
               value={command}
               onChange={(event) => setCommand(event.target.value)}
               disabled={busy}
-              placeholder="Ketik perintah bot (misal: status)"
+              placeholder={t('Ketik perintah bot (misal: status)', language)}
               className="flex-1 bg-transparent font-mono text-sm text-white placeholder:text-slate-600 outline-none disabled:opacity-50"
             />
-            <Button type="submit" size="sm" loading={busy} icon={<Send className="h-3.5 w-3.5" />}>Kirim</Button>
+            <Button type="submit" size="sm" loading={busy} icon={<Send className="h-3.5 w-3.5" />}>{t('Kirim', language)}</Button>
           </form>
           <div className="mt-3 flex flex-wrap items-center gap-2">
-            <span className="text-[11px] text-slate-500">Perintah cepat:</span>
+            <span className="text-[11px] text-slate-500">{t('Perintah cepat:', language)}</span>
             {QUICK_COMMANDS.map((quick) => (
               <button
                 key={quick}
@@ -209,11 +255,47 @@ export default function BotConsolePage() {
               </button>
             ))}
           </div>
+
+          <details open className="mt-4 rounded-xl border border-white/10 bg-white/[0.02]">
+            <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-slate-300 hover:text-white">
+              {t('Daftar perintah bot', language)}
+            </summary>
+            <div className="max-h-64 overflow-y-auto border-t border-white/10 px-3 py-2">
+              <div className="grid gap-1 sm:grid-cols-2">
+                {BOT_COMMANDS.map((item) => (
+                  <button
+                    key={item.cmd}
+                    type="button"
+                    disabled={busy}
+                    onClick={() => {
+                      const botName = bot?.username ?? '';
+                      const filled = item.cmd
+                        .replace(/^!/, '')
+                        .replace(/\[nama\|all\]/g, botName)
+                        .replace(/\[nama\]/g, botName)
+                        .replace(/\s+/g, ' ')
+                        .trim();
+                      if (/[<>]/.test(filled)) {
+                        setCommand(filled);
+                        return;
+                      }
+                      void send(filled);
+                    }}
+                    className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.04] disabled:opacity-50"
+                    title={`Isi perintah: ${item.cmd}`}
+                  >
+                    <code className="shrink-0 font-mono text-[11px] text-brand-300">{item.cmd}</code>
+                    <span className="text-[11px] text-slate-500">{item.desc}</span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          </details>
         </div>
       </Card>
 
       <div className="flex items-center gap-2 text-xs text-slate-500">
-        <Circle className="h-2 w-2 fill-brand-400 text-brand-400" /> Log dikirim langsung dari proses bot ke browser melalui WebSocket.
+        <Circle className="h-2 w-2 fill-brand-400 text-brand-400" /> {t('Log dikirim langsung dari proses bot ke browser melalui WebSocket.', language)}
       </div>
     </div>
   );

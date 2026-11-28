@@ -14,6 +14,8 @@ import {
   Users
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { planLabel } from '@/lib/plans';
+import type { Plan } from '@/lib/plans';
 import type { AdminOverview, Bot as BotType, SystemLog, User, WorkerInfo } from '@/lib/types';
 import { formatDate, logTone } from '@/lib/utils';
 import {
@@ -21,7 +23,11 @@ import {
   Card,
   DashboardHeader,
   EmptyState,
+  Field,
+  Input,
+  Modal,
   PageLoader,
+  Select,
   StatCard,
   StatusBadge
 } from '@/components/ui';
@@ -32,24 +38,36 @@ interface AdminData {
   bots: BotType[];
   logs: SystemLog[];
   workers: WorkerInfo[];
+  plans: Plan[];
 }
 
 export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [editingUser, setEditingUser] = useState<User | null>(null);
+  const [editPlan, setEditPlan] = useState('free');
+  const [editLimit, setEditLimit] = useState('2');
 
   const load = useCallback(async () => {
     setError('');
     try {
-      const [overview, users, bots, logs, workers] = await Promise.all([
+      const [overview, users, bots, logs, workers, plans] = await Promise.all([
         apiFetch<AdminOverview>('/api/admin/overview'),
         apiFetch<{ users: User[] }>('/api/admin/users'),
         apiFetch<{ bots: BotType[] }>('/api/admin/bots'),
         apiFetch<{ logs: SystemLog[] }>('/api/admin/logs?limit=12'),
-        apiFetch<{ workers: WorkerInfo[] }>('/api/admin/workers')
+        apiFetch<{ workers: WorkerInfo[] }>('/api/admin/workers'),
+        apiFetch<{ plans: Plan[] }>('/api/plans')
       ]);
-      setData({ overview, users: users.users, bots: bots.bots, logs: logs.logs, workers: workers.workers });
+      setData({
+        overview,
+        users: users.users,
+        bots: bots.bots,
+        logs: logs.logs,
+        workers: workers.workers,
+        plans: plans.plans
+      });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat data admin.');
     }
@@ -59,7 +77,15 @@ export default function AdminPage() {
     void load();
   }, [load]);
 
-  const updateUser = async (user: User, patch: { active?: boolean; role?: 'USER' | 'ADMIN' }) => {
+  useEffect(() => {
+    const id = window.setInterval(() => void load(), 30000);
+    return () => window.clearInterval(id);
+  }, [load]);
+
+  const updateUser = async (
+    user: User,
+    patch: { active?: boolean; role?: 'USER' | 'ADMIN'; plan?: string; botLimit?: number }
+  ) => {
     setBusyId(user.id);
     setError('');
     try {
@@ -70,6 +96,28 @@ export default function AdminPage() {
     } finally {
       setBusyId(null);
     }
+  };
+
+  const openPlanEditor = (user: User) => {
+    setEditingUser(user);
+    setEditPlan(user.plan);
+    setEditLimit(String(user.botLimit));
+  };
+
+  const savePlan = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!editingUser) return;
+    const limit = Number(editLimit);
+    if (!Number.isFinite(limit) || limit < 1 || limit > 100) {
+      setError('Batas bot harus antara 1 dan 100.');
+      return;
+    }
+    const knownPlan = data?.plans.some((plan) => plan.id === editPlan) ?? false;
+    await updateUser(editingUser, {
+      ...(knownPlan ? { plan: editPlan } : {}),
+      botLimit: limit
+    });
+    setEditingUser(null);
   };
 
   const controlBot = async (id: string, action: 'start' | 'stop' | 'restart') => {
@@ -111,9 +159,9 @@ export default function AdminPage() {
         }
       />
 
-      {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
         <StatCard label="Total pengguna" value={overview.totalUsers} icon={Users} tone="sky" hint={`${overview.activeUsers} aktif`} />
         <StatCard label="Total bot" value={overview.totalBots} icon={Bot} tone="violet" hint={`${overview.onlineBots} online`} />
         <StatCard label="Worker" value={overview.workers} icon={Server} tone="emerald" hint="Local process worker" />
@@ -121,7 +169,7 @@ export default function AdminPage() {
       </div>
 
       <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
-        <Card className="overflow-hidden">
+        <Card className="smooth-card overflow-hidden">
           <div className="border-b border-white/10 px-5 py-4">
             <h2 className="font-semibold text-white">Semua pengguna</h2>
             <p className="mt-1 text-xs text-slate-500">{data.users.length} akun terdaftar.</p>
@@ -130,12 +178,13 @@ export default function AdminPage() {
             <EmptyState title="Belum ada pengguna" description="Pengguna yang mendaftar akan tampil di sini." />
           ) : (
             <div className="overflow-x-auto">
-              <table className="w-full min-w-[760px] text-left text-sm">
+              <table className="w-full min-w-[880px] text-left text-sm">
                 <thead className="bg-white/[0.02] text-xs uppercase tracking-wider text-slate-500">
                   <tr>
                     <th className="px-5 py-3">Pengguna</th>
                     <th className="px-5 py-3">Role</th>
                     <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Paket</th>
                     <th className="px-5 py-3">Bot</th>
                     <th className="px-5 py-3 text-right">Aksi</th>
                   </tr>
@@ -144,7 +193,7 @@ export default function AdminPage() {
                   {data.users.map((user) => {
                     const busy = busyId === user.id;
                     return (
-                      <tr key={user.id} className="hover:bg-white/[0.02]">
+                      <tr key={user.id} className="transition-colors duration-200 hover:bg-white/[0.02]">
                         <td className="px-5 py-4">
                           <p className="font-medium text-white">{user.name}</p>
                           <p className="text-xs text-slate-500">{user.email}</p>
@@ -166,9 +215,21 @@ export default function AdminPage() {
                             {user.active ? 'Aktif' : 'Nonaktif'}
                           </span>
                         </td>
+                        <td className="px-5 py-4">
+                          <p className="text-slate-300">{planLabel(user.plan)}</p>
+                          <p className="text-xs text-slate-500">{user.botLimit} bot</p>
+                        </td>
                         <td className="px-5 py-4 text-slate-300">{botCountByUser.get(user.id) || 0}</td>
                         <td className="px-5 py-4">
                           <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              disabled={busy}
+                              onClick={() => openPlanEditor(user)}
+                            >
+                              Atur paket
+                            </Button>
                             <Button
                               variant="outline"
                               size="sm"
@@ -197,11 +258,11 @@ export default function AdminPage() {
         </Card>
 
         <div className="space-y-5">
-          <Card className="p-5">
+          <Card className="smooth-card p-5">
             <h2 className="font-semibold text-white">Worker</h2>
             <div className="mt-4 space-y-3">
               {data.workers.map((worker) => (
-                <div key={worker.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                <div key={worker.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4 transition-colors duration-300 hover:border-white/20">
                   <div className="flex items-center justify-between gap-3">
                     <p className="text-sm font-medium text-white">{worker.name}</p>
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
@@ -218,14 +279,14 @@ export default function AdminPage() {
             </div>
           </Card>
 
-          <Card className="p-5">
+          <Card className="smooth-card p-5">
             <h2 className="font-semibold text-white">Log sistem terbaru</h2>
             <div className="mt-4 space-y-2.5">
               {data.logs.length === 0 ? (
                 <p className="text-sm text-slate-500">Belum ada aktivitas sistem.</p>
               ) : (
                 data.logs.map((log) => (
-                  <div key={log.id} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2">
+                  <div key={log.id} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2 transition-colors duration-200 hover:bg-black/30">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
                       <span className={logTone(log.level)}>{log.level}</span>
                       <span className="text-slate-600">{formatDate(log.createdAt)}</span>
@@ -239,7 +300,7 @@ export default function AdminPage() {
         </div>
       </div>
 
-      <Card className="overflow-hidden">
+      <Card className="smooth-card overflow-hidden">
         <div className="border-b border-white/10 px-5 py-4">
           <h2 className="font-semibold text-white">Semua bot</h2>
           <p className="mt-1 text-xs text-slate-500">Kelola bot milik pengguna dari panel admin.</p>
@@ -249,7 +310,7 @@ export default function AdminPage() {
         ) : (
           <div className="divide-y divide-white/5">
             {data.bots.map((bot) => (
-              <div key={bot.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+              <div key={bot.id} className="flex flex-col gap-3 px-5 py-4 transition-colors duration-200 hover:bg-white/[0.02] sm:flex-row sm:items-center sm:justify-between">
                 <div className="min-w-0">
                   <p className="truncate font-medium text-white">{bot.name}</p>
                   <p className="truncate text-xs text-slate-500">
@@ -277,6 +338,47 @@ export default function AdminPage() {
           </div>
         )}
       </Card>
+
+      <Modal
+        open={Boolean(editingUser)}
+        onClose={() => setEditingUser(null)}
+        title={`Atur paket — ${editingUser?.name || ''}`}
+      >
+        <form onSubmit={(event) => void savePlan(event)} className="space-y-5">
+          <Field label="Paket">
+            <Select
+              value={editPlan}
+              onChange={(event) => {
+                const planId = event.target.value;
+                setEditPlan(planId);
+                const plan = data.plans.find((item) => item.id === planId);
+                if (plan) setEditLimit(String(plan.botLimit));
+              }}
+            >
+              {data.plans.map((plan) => (
+                <option key={plan.id} value={plan.id}>{plan.name} — {plan.botLimit} bot</option>
+              ))}
+              {editingUser && !data.plans.some((plan) => plan.id === editingUser.plan) ? (
+                <option value={editingUser.plan}>{planLabel(editingUser.plan)} (lama)</option>
+              ) : null}
+            </Select>
+          </Field>
+          <Field label="Batas bot" hint="Isi 1-100. Nilai ini mengganti kuota default paket.">
+            <Input
+              type="number"
+              min={1}
+              max={100}
+              required
+              value={editLimit}
+              onChange={(event) => setEditLimit(event.target.value)}
+            />
+          </Field>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>Batal</Button>
+            <Button type="submit" loading={busyId === editingUser?.id}>Simpan</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

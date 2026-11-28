@@ -38,6 +38,7 @@ export function createBotRoutes(manager: BotManager): Router {
       const owner = await store.findUserById(userId);
       if (!owner) throw notFound('User tidak ditemukan');
       if (!owner.active) throw badRequest('Akun dinonaktifkan');
+      if (!owner.planSelected) throw badRequest('Pilih paket terlebih dahulu sebelum membuat bot.', 'PLAN_REQUIRED');
       if ((await store.countBots(userId)) >= owner.botLimit) {
         throw conflict(`Bot limit tercapai (${owner.botLimit}). Hapus bot lama atau upgrade paket.`, 'BOT_LIMIT_REACHED');
       }
@@ -59,6 +60,8 @@ export function createBotRoutes(manager: BotManager): Router {
         userId,
         name: input.name,
         serverId,
+        workerId: null,
+        containerId: null,
         host,
         port,
         minecraftVersion,

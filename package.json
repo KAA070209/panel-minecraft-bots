@@ -5,18 +5,21 @@
   "description": "Web control panel for Minecraft AFK bots (Next.js + Express + mc-afk-bot)",
   "workspaces": [
     "frontend",
-    "backend"
+    "backend",
+    "worker"
   ],
   "scripts": {
-    "dev": "concurrently -k -n api,web -c cyan,magenta \"npm:dev:backend\" \"npm:dev:frontend\"",
+    "dev": "concurrently -k -n api,web,worker -c cyan,magenta,green \"npm:dev:backend\" \"npm:dev:frontend\" \"npm:dev:worker\"",
     "dev:backend": "npm run dev --workspace backend",
     "dev:frontend": "npm run dev --workspace frontend",
-    "build": "npm run build --workspace backend && npm run build --workspace frontend",
+    "dev:worker": "npm run dev --workspace worker",
+    "build": "npm run build --workspace backend && npm run build --workspace frontend && npm run build --workspace worker",
     "start": "npm run start --workspace backend",
     "start:frontend": "npm run start --workspace frontend",
+    "start:worker": "npm run start --workspace worker",
     "setup": "npm run setup --workspace backend",
     "seed": "npm run seed --workspace backend",
-    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend"
+    "typecheck": "npm run typecheck --workspace backend && npm run typecheck --workspace frontend && npm run typecheck --workspace worker"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"

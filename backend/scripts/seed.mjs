@@ -18,8 +18,8 @@ const userEmail = process.env.SEED_USER_EMAIL || 'demo@minebotpanel.local';
 const userPassword = process.env.SEED_USER_PASSWORD || 'Demo12345';
 
 const users = [
-  { name: 'Administrator', email: adminEmail, password: adminPassword, role: 'ADMIN', botLimit: 20, plan: 'premium' },
-  { name: 'Demo User', email: userEmail, password: userPassword, role: 'USER', botLimit: 3, plan: 'premium' }
+  { name: 'Administrator', email: adminEmail, password: adminPassword, role: 'ADMIN', botLimit: 20, plan: 'enterprise' },
+  { name: 'Demo User', email: userEmail, password: userPassword, role: 'USER', botLimit: 5, plan: 'pro' }
 ];
 
 if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
@@ -29,9 +29,10 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
     for (const u of users) {
       const hash = await bcrypt.hash(u.password, 10);
       await pool.query(
-        `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, active, notification_enabled, created_at, updated_at)
-         VALUES ($1,$2,$3,$4,$5,$6,$7,1,1,$8,$8)
-         ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, bot_limit = EXCLUDED.bot_limit, updated_at = EXCLUDED.updated_at`,
+        `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, plan_selected, active, notification_enabled, email_verified, email_verified_at, created_at, updated_at)
+         VALUES ($1,$2,$3,$4,$5,$6,$7,1,1,1,1,$8,$8,$8)
+         ON CONFLICT (email) DO UPDATE SET name = EXCLUDED.name, role = EXCLUDED.role, plan = EXCLUDED.plan,
+           bot_limit = EXCLUDED.bot_limit, plan_selected = 1, email_verified = 1, email_verified_at = EXCLUDED.email_verified_at, updated_at = EXCLUDED.updated_at`,
         [crypto.randomUUID(), u.name, u.email, hash, u.role, u.plan, u.botLimit, now]
       );
     }
@@ -46,13 +47,13 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
     const hash = await bcrypt.hash(u.password, 10);
     const existing = db.prepare('SELECT id FROM users WHERE email = ?').get(u.email);
     if (existing) {
-      db.prepare('UPDATE users SET name = ?, role = ?, bot_limit = ?, plan = ?, updated_at = ? WHERE email = ?')
-        .run(u.name, u.role, u.botLimit, u.plan, now, u.email);
+      db.prepare('UPDATE users SET name = ?, role = ?, plan = ?, bot_limit = ?, plan_selected = 1, email_verified = 1, email_verified_at = ?, updated_at = ? WHERE email = ?')
+        .run(u.name, u.role, u.plan, u.botLimit, now, now, u.email);
     } else {
       db.prepare(
-        `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, active, notification_enabled, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?)`
-      ).run(crypto.randomUUID(), u.name, u.email, hash, u.role, u.plan, u.botLimit, now, now);
+        `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, plan_selected, active, notification_enabled, email_verified, email_verified_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1, 1, 1, ?, ?, ?)`
+      ).run(crypto.randomUUID(), u.name, u.email, hash, u.role, u.plan, u.botLimit, now, now, now);
     }
   }
   db.close();

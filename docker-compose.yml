@@ -37,9 +37,29 @@ services:
       RESTORE_BOTS_ON_BOOT: 'true'
       MAX_LOGS_PER_BOT: 1000
       SEED_DEMO: ${SEED_DEMO:-false}
+      WORKER_SECRET: ${WORKER_SECRET:-change-worker-secret}
+      WORKER_HEARTBEAT_TIMEOUT_MS: ${WORKER_HEARTBEAT_TIMEOUT_MS:-30000}
+      WORKER_SCHEDULER_QUEUE_MS: ${WORKER_SCHEDULER_QUEUE_MS:-5000}
+      SMTP_HOST: ${SMTP_HOST:-}
+      SMTP_PORT: ${SMTP_PORT:-587}
+      SMTP_SECURE: ${SMTP_SECURE:-false}
+      SMTP_USER: ${SMTP_USER:-}
+      SMTP_PASS: ${SMTP_PASS:-}
+      SMTP_FROM: "${SMTP_FROM:-MineBotPanel <no-reply@example.com>}"
+      SMTP_DKIM_DOMAIN: ${SMTP_DKIM_DOMAIN:-}
+      SMTP_DKIM_SELECTOR: ${SMTP_DKIM_SELECTOR:-}
+      SMTP_DKIM_PRIVATE_KEY: ${SMTP_DKIM_PRIVATE_KEY:-}
+      MAIL_UNSUBSCRIBE_URL: ${MAIL_UNSUBSCRIBE_URL:-}
+      OTP_EXPIRES_MINUTES: ${OTP_EXPIRES_MINUTES:-10}
+      APP_NAME: ${APP_NAME:-MineBotPanel}
+      DUITKU_MERCHANT_CODE: ${DUITKU_MERCHANT_CODE:-}
+      DUITKU_API_KEY: ${DUITKU_API_KEY:-}
+      DUITKU_ENV: ${DUITKU_ENV:-sandbox}
+      DUITKU_CALLBACK_URL: ${DUITKU_CALLBACK_URL:-}
+      DUITKU_RETURN_URL: ${DUITKU_RETURN_URL:-}
+      FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
     ports:
       - '4000:4000'
-      - '8790-8890:8790-8890'
     volumes:
       - backend-data:/app/backend/data
     command:
@@ -49,6 +69,31 @@ services:
         npm run setup --workspace backend &&
         if [ "$$SEED_DEMO" = "true" ]; then npm run seed --workspace backend; fi &&
         npm run start --workspace backend
+    cpus: 2
+    mem_limit: 2g
+
+  worker:
+    build:
+      context: .
+      dockerfile: worker/Dockerfile
+    restart: unless-stopped
+    depends_on:
+      - backend
+    environment:
+      NODE_ENV: production
+      BOT_MANAGER_URL: http://backend:4000
+      BOT_SECRET: ${WORKER_SECRET:-change-worker-secret}
+      WORKER_ID: ${WORKER_ID:-worker-1}
+      WORKER_NAME: ${WORKER_NAME:-Worker 1}
+      WORKER_HOST: http://worker:5000
+      WORKER_PORT: 5000
+      WORKER_MAX_BOTS: ${WORKER_MAX_BOTS:-10}
+      WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-10000}
+      BOT_WORKER_DIR: /app/mc-afk-bot
+      BOT_WORKER_ENTRY: ./index.js
+      WORKER_RUNTIME_DIR: /app/worker/runtime
+    volumes:
+      - worker-runtime:/app/worker/runtime
     cpus: 2
     mem_limit: 2g
 
@@ -70,3 +115,4 @@ services:
 volumes:
   pgdata:
   backend-data:
+  worker-runtime:

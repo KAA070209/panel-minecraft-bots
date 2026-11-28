@@ -10,21 +10,63 @@ datasource db {
 }
 
 model User {
-  id           String   @id @default(uuid())
-  name         String
-  email        String   @unique
-  passwordHash String   @map("password_hash")
-  role         String   @default("USER")
-  plan         String   @default("free")
-  botLimit     Int      @default(1) @map("bot_limit")
-  active       Boolean  @default(true)
-  notifications Boolean @default(true) @map("notification_enabled")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-  bots         Bot[]
-  servers      Server[]
+  id              String                  @id @default(uuid())
+  name            String
+  email           String                  @unique
+  passwordHash    String                  @map("password_hash")
+  role            String                  @default("USER")
+  plan            String                  @default("free")
+  botLimit        Int                     @default(2) @map("bot_limit")
+  planSelected    Boolean                 @default(false) @map("plan_selected")
+  active          Boolean                 @default(true)
+  notifications   Boolean                 @default(true) @map("notification_enabled")
+  emailVerified   Boolean                 @default(false) @map("email_verified")
+  emailVerifiedAt DateTime?               @map("email_verified_at")
+  createdAt       DateTime                @default(now()) @map("created_at")
+  updatedAt       DateTime                @updatedAt @map("updated_at")
+  bots            Bot[]
+  servers         Server[]
+  orders          Order[]
+  emailVerificationOtps EmailVerificationOtp[]
 
   @@map("users")
+}
+
+model Order {
+  id                    String   @id @default(uuid())
+  userId                String   @map("user_id")
+  plan                  String
+  amount                Int      @default(0)
+  status                String   @default("PENDING")
+  paymentMethod         String?  @map("payment_method")
+  paymentReference      String?  @map("payment_reference")
+  paymentUrl            String?  @map("payment_url")
+  qrString              String?  @map("qr_string")
+  vaNumber              String?  @map("va_number")
+  createdAt             DateTime @default(now()) @map("created_at")
+  updatedAt             DateTime @updatedAt @map("updated_at")
+  user                  User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status])
+  @@map("orders")
+}
+
+model EmailVerificationOtp {
+  id         String    @id @default(uuid())
+  userId     String    @map("user_id")
+  email      String
+  codeHash   String    @map("code_hash")
+  purpose    String    @default("EMAIL_VERIFICATION")
+  expiresAt  DateTime  @map("expires_at")
+  consumedAt DateTime? @map("consumed_at")
+  attempts   Int       @default(0)
+  createdAt  DateTime  @default(now()) @map("created_at")
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([email])
+  @@map("email_verification_otps")
 }
 
 model Server {
@@ -43,32 +85,55 @@ model Server {
   @@map("servers")
 }
 
+model Worker {
+  id            String    @id @default(uuid())
+  name          String
+  status        String    @default("OFFLINE")
+  host          String    @default("")
+  secretHash    String?   @map("secret_hash")
+  maxBots       Int       @default(10) @map("max_bots")
+  activeBots    Int       @default(0) @map("active_bots")
+  cpuUsage      Float     @default(0) @map("cpu_usage")
+  memoryUsage   Float     @default(0) @map("memory_usage")
+  lastHeartbeat DateTime? @map("last_heartbeat")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  bots          Bot[]
+
+  @@index([status])
+  @@map("workers")
+}
+
 model Bot {
-  id              String    @id @default(uuid())
-  userId          String    @map("user_id")
-  name            String
-  serverId        String?   @map("server_id")
-  host            String
-  port            Int
-  minecraftVersion String   @map("minecraft_version")
-  authMode        String    @default("offline") @map("auth_mode")
-  username        String
-  passwordCipher  String?   @map("password_cipher")
-  status          String    @default("CREATED")
-  statusDetail    Json      @default("{}") @map("status_detail")
-  pid             Int?
-  controlPort     Int?      @map("control_port")
-  controlToken    String?   @map("control_token")
-  startedAt       DateTime? @map("started_at")
-  totalUptimeMs   Int       @default(0) @map("total_uptime_ms")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  user            User      @relation(fields: [userId], references: [id], onDelete: Cascade)
-  server          Server?   @relation(fields: [serverId], references: [id], onDelete: SetNull)
-  logs            BotLog[]
+  id               String    @id @default(uuid())
+  userId           String    @map("user_id")
+  name             String
+  serverId         String?   @map("server_id")
+  workerId         String?   @map("worker_id")
+  containerId      String?   @map("container_id")
+  host             String
+  port             Int
+  minecraftVersion String    @map("minecraft_version")
+  authMode         String    @default("offline") @map("auth_mode")
+  username         String
+  passwordCipher   String?   @map("password_cipher")
+  status           String    @default("CREATED")
+  statusDetail     Json      @default("{}") @map("status_detail")
+  pid              Int?
+  controlPort      Int?      @map("control_port")
+  controlToken     String?   @map("control_token")
+  startedAt        DateTime? @map("started_at")
+  totalUptimeMs    Int       @default(0) @map("total_uptime_ms")
+  createdAt        DateTime  @default(now()) @map("created_at")
+  updatedAt        DateTime  @updatedAt @map("updated_at")
+  user             User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  server           Server?   @relation(fields: [serverId], references: [id], onDelete: SetNull)
+  worker           Worker?   @relation(fields: [workerId], references: [id], onDelete: SetNull)
+  logs             BotLog[]
 
   @@index([userId])
   @@index([status])
+  @@index([workerId])
   @@map("bots")
 }
 

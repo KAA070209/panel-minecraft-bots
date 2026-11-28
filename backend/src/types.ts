@@ -1,15 +1,29 @@
 import type { Request } from 'express';
 
+declare global {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace Express {
+    interface Request {
+      /** Raw body JSON, disimpan untuk kebutuhan verifikasi webhook. */
+      rawBody?: Buffer;
+    }
+  }
+}
+
 export type Role = 'USER' | 'ADMIN';
 export type BotStatus =
   | 'CREATED'
+  | 'QUEUED'
   | 'STARTING'
   | 'ONLINE'
   | 'STOPPING'
   | 'STOPPED'
   | 'RESTARTING'
+  | 'DISCONNECTED'
+  | 'RECOVERING'
   | 'ERROR';
 export type AuthMode = 'offline' | 'microsoft';
+export type WorkerStatus = 'ONLINE' | 'BUSY' | 'OFFLINE' | 'DRAINING' | 'ERROR';
 
 export interface UserRecord {
   id: string;
@@ -19,8 +33,11 @@ export interface UserRecord {
   role: Role;
   plan: string;
   botLimit: number;
+  planSelected: boolean;
   active: boolean;
   notificationEnabled: boolean;
+  emailVerified: boolean;
+  emailVerifiedAt: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -32,8 +49,24 @@ export interface PublicUser {
   role: Role;
   plan: string;
   botLimit: number;
+  planSelected: boolean;
   active: boolean;
   notificationEnabled: boolean;
+  emailVerified: boolean;
+  createdAt: string;
+}
+
+export type OtpPurpose = 'EMAIL_VERIFICATION' | 'PASSWORD_RESET';
+
+export interface EmailVerificationOtpRecord {
+  id: string;
+  userId: string;
+  email: string;
+  codeHash: string;
+  purpose: OtpPurpose;
+  expiresAt: string;
+  consumedAt: string | null;
+  attempts: number;
   createdAt: string;
 }
 
@@ -60,11 +93,44 @@ export interface BotStatusDetail {
   [key: string]: unknown;
 }
 
+export interface WorkerRecord {
+  id: string;
+  userId: string | null;
+  name: string;
+  status: WorkerStatus;
+  host: string;
+  secretHash: string | null;
+  maxBots: number;
+  activeBots: number;
+  cpuUsage: number;
+  memoryUsage: number;
+  lastHeartbeat: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface WorkerView {
+  id: string;
+  userId: string | null;
+  name: string;
+  status: WorkerStatus;
+  host: string;
+  maxBots: number;
+  activeBots: number;
+  cpuUsage: number;
+  memoryUsage: number;
+  lastHeartbeat: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface BotRecord {
   id: string;
   userId: string;
   name: string;
   serverId: string | null;
+  workerId: string | null;
+  containerId: string | null;
   host: string;
   port: number;
   minecraftVersion: string;
@@ -85,6 +151,7 @@ export interface BotRecord {
 export interface BotView extends Omit<BotRecord, 'passwordCipher' | 'controlToken' | 'userId'> {
   uptimeMs: number;
   serverName?: string | null;
+  workerName?: string | null;
   owner?: { id: string; name: string; email: string };
 }
 
@@ -102,6 +169,35 @@ export interface SystemLogRecord {
   message: string;
   meta: Record<string, unknown>;
   createdAt: string;
+}
+
+export type OrderStatus = 'PENDING' | 'PAID' | 'FAILED' | 'CANCELLED' | 'EXPIRED';
+
+export interface OrderRecord {
+  id: string;
+  userId: string;
+  plan: string;
+  amount: number;
+  status: OrderStatus;
+  /** Kode channel Duitku yang dipilih user (mis. SP, BC, OV). */
+  paymentMethod: string | null;
+  /** Reference transaksi dari Duitku. */
+  paymentReference: string | null;
+  /** Halaman pembayaran Duitku (berisi QR / VA / instruksi). */
+  paymentUrl: string | null;
+  /** QR string Duitku untuk metode QRIS. */
+  qrString: string | null;
+  vaNumber: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface DuitkuTransactionStatus {
+  merchantOrderId: string;
+  reference: string | null;
+  amount: number;
+  statusCode: string;
+  statusMessage: string;
 }
 
 export interface DashboardStats {

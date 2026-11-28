@@ -4,6 +4,7 @@ import { store } from '../db/store';
 import { requireAdmin, requireAuth } from '../lib/auth';
 import { asyncHandler, badRequest, notFound } from '../lib/errors';
 import { parseBody } from '../lib/http';
+import { getPlan } from '../lib/plans';
 import { botView, publicUser } from '../lib/views';
 import { adminUserSchema } from '../lib/validation';
 
@@ -33,10 +34,30 @@ export function createAdminRoutes(manager: BotManager): Router {
       const patch: Record<string, unknown> = {};
       if (input.active !== undefined) patch.active = input.active;
       if (input.role !== undefined) patch.role = input.role;
+      if (input.plan !== undefined) {
+        const plan = getPlan(input.plan);
+        patch.plan = input.plan;
+        patch.plan_selected = true;
+        if (input.botLimit === undefined && plan) patch.bot_limit = plan.botLimit;
+      }
       if (input.botLimit !== undefined) patch.bot_limit = input.botLimit;
-      if (input.plan !== undefined) patch.plan = input.plan;
       const user = await store.updateUser(req.params.id, patch);
       if (!user) throw notFound('User tidak ditemukan');
+
+      if (input.plan !== undefined || input.botLimit !== undefined) {
+        const worker = await store.findWorkerByUserId(user.id);
+        if (worker) {
+          await store.updateWorker(worker.id, { max_bots: user.botLimit });
+        } else {
+          await store.createWorker({
+            userId: user.id,
+            name: `Worker ${user.name}`,
+            maxBots: user.botLimit,
+            status: 'OFFLINE'
+          });
+        }
+      }
+
       if (input.active === false) {
         for (const bot of await store.listBots(user.id)) {
           try {
@@ -107,19 +128,9 @@ export function createAdminRoutes(manager: BotManager): Router {
   router.get(
     '/workers',
     asyncHandler(async (_req, res) => {
-      const overview = await store.overview();
-      res.json({
-        workers: [
-          {
-            id: 'local-worker-1',
-            name: 'Local Process Worker',
-            status: 'online',
-            bots: overview.onlineBots,
-            cpuUsage: overview.cpuUsage,
-            ramUsage: overview.ramUsage
-          }
-        ]
-      });
+      const workers = await store.listWorkers();
+      const { workerView } = await import('../lib/views');
+      res.json({ workers: workers.map(workerView) });
     })
   );
 

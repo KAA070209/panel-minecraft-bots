@@ -8,6 +8,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 - [Struktur proyek](#struktur-proyek)
 - [Menjalankan secara lokal](#menjalankan-secara-lokal)
 - [Akun demo](#akun-demo)
+- [Paket & kuota bot](#paket--kuota-bot)
 - [Variabel lingkungan](#variabel-lingkungan)
 - [Endpoint API](#endpoint-api)
 - [Arsitektur bot](#arsitektur-bot)
@@ -19,6 +20,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 
 - Landing page lengkap dengan penjelasan fitur, cara kerja, harga, FAQ, dan CTA.
 - Autentikasi register/login/logout memakai JWT dalam cookie `httpOnly`.
+- Pemilihan paket saat pertama kali login; kuota bot divalidasi backend saat create/start.
 - Dashboard terlindungi dengan statistik bot, uptime, dan aktivitas terbaru.
 - CRUD bot: buat, edit, hapus, dan lihat detail bot.
 - Kontrol `start`, `stop`, dan `restart` bot dari panel.
@@ -109,6 +111,47 @@ Seed menciptakan dua akun:
 
 Kredensial ini bisa diisi otomatis dari halaman `/login`. Untuk produksi, jalankan tanpa `npm run seed` atau ubah variabel seed.
 
+## Paket & kuota bot
+
+User baru diarahkan ke halaman `/dashboard/plans` setelah register/login untuk memilih paket. Sebelum paket dipilih, pembuatan dan menyalakan bot ditolak backend dengan kode `PLAN_REQUIRED`.
+
+| Paket | Kuota bot | Harga |
+| --- | --- | --- |
+| `free` | 1 bot | Gratis |
+| `pro` | 5 bot | Rp 50.000 (sekali / permanen) |
+| `enterprise` | 20 bot | Rp 149.000 (sekali / permanen) |
+
+- Kuota dihitung dari total bot milik user saat membuat bot, dan dari jumlah bot aktif saat menyalakan bot.
+- Memilih paket lebih kecil dari jumlah bot yang sudah dimiliki ditolak; hapus bot atau pilih paket lebih besar.
+- Paket berbayar (`pro`, `enterprise`) permanen (pembayaran sekali) dan diproses via Duitku: user memilih paket → muncul form pembayaran (pilih metode) → backend membuat invoice Duitku → user menyelesaikan pembayaran → callback Duitku mengonfirmasi status → paket diaktifkan otomatis.
+- Klik paket berbayar **tidak langsung mengganti paket**; paket baru aktif hanya setelah pembayaran terverifikasi.
+- User bisa mengganti paket sendiri lewat menu **Paket** di sidebar (paket berbayar melewati pembayaran Duitku).
+- Admin bisa mengubah paket **dan** batas bot per user lewat panel admin; batas manual mengalahkan kuota default paket.
+- database yang sudah ada otomatis mendapat kolom `plan_selected`; baris lama dianggap sudah memilih paket.
+
+## Pembayaran Duitku (paket berbayar)
+
+1. Daftar/aktivasi merchant di [Duitku](https://passport.duitku.com/merchant), lalu buat proyek untuk mendapat **Merchant Code** dan **API Key**.
+2. Isi di `.env`:
+
+```env
+DUITKU_MERCHANT_CODE=<merchant code dari duitku>
+DUITKU_API_KEY=<api key dari duitku>
+DUITKU_ENV=sandbox
+DUITKU_CALLBACK_URL=https://api.example.com/api/payments/duitku/callback
+DUITKU_RETURN_URL=https://panel.example.com/dashboard/plans
+FRONTEND_URL=https://panel.example.com
+```
+
+`DUITKU_ENV` bernilai `sandbox` (default) atau `production`. Callback wajib berupa URL publik dengan port 80/443.
+3. Arahkan callback Duitku ke backend:
+
+```
+POST https://<backend-host>/api/payments/duitku/callback
+```
+
+4. Alur di halaman `/dashboard/plans`: klik paket berbayar → form pembayaran muncul (user pilih QRIS / VA / e-wallet) → backend membuat invoice Duitku V2 `/v2/inquiry` → user diarahkan ke halaman pembayaran Duitku. Callback Duitku (`resultCode=00`, signature HMAC-SHA256) memverifikasi pembayaran dan mengaktifkan paket secara otomatis. Tombol **"Saya sudah bayar — cek sekarang"** memanggil `/transactionStatus` Duitku sebagai cadangan bila callback belum sampai. Endpoint `/api/plans/select` menolak paket berbayar tanpa order `PAID`.
+
 ## Variabel lingkungan
 
 Salin `.env.example` menjadi `.env` lalu sesuaikan.
@@ -128,6 +171,46 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `BOT_RUNTIME_DIR` | `./backend/runtime` | Tempat konfigurasi bot yang dihasilkan |
 | `RESTORE_BOTS_ON_BOOT` | `true` | Nyalakan ulang bot yang sebelumnya aktif saat backend start |
 | `MAX_LOGS_PER_BOT` | `1000` | Maksimal log yang disimpan per bot |
+| `DUITKU_MERCHANT_CODE` | kosong | Merchant Code Duitku (jika kosong, pembayaran dinonaktifkan) |
+| `DUITKU_API_KEY` | kosong | API Key Duitku untuk signature HMAC-SHA256 |
+| `DUITKU_ENV` | `sandbox` | `sandbox` atau `production` |
+| `DUITKU_CALLBACK_URL` | kosong | URL publik callback Duitku (production wajib diisi) |
+| `DUITKU_RETURN_URL` | kosong | URL halaman tujuan setelah user selesai bayar |
+| `FRONTEND_URL` | `http://localhost:3000` | Base URL frontend untuk return URL default |
+| `SMTP_HOST` | kosong | Host SMTP untuk mengirim kode OTP; jika kosong, OTP hanya dicetak di log backend (mode simulasi) |
+| `SMTP_PORT` | `587` | Port SMTP |
+| `SMTP_SECURE` | `false` | Gunakan TLS langsung (biasanya `true` untuk port 465) |
+| `SMTP_USER` | kosong | Username SMTP |
+| `SMTP_PASS` | kosong | Password/app password SMTP |
+| `SMTP_FROM` | `MineBotPanel <no-reply@example.com>` | Alamat pengirim email OTP (pakai domain yang sudah diverifikasi) |
+| `SMTP_DKIM_DOMAIN` | kosong | Domain untuk tanda tangan DKIM (opsional, tapi sangat disarankan) |
+| `SMTP_DKIM_SELECTOR` | kosong | Selector record DKIM dari provider email |
+| `SMTP_DKIM_PRIVATE_KEY` | kosong | Private key DKIM; newline boleh ditulis sebagai `\n` |
+| `MAIL_UNSUBSCRIBE_URL` | kosong | URL `List-Unsubscribe` untuk email otomatis (opsional) |
+| `OTP_EXPIRES_MINUTES` | `10` | Masa berlaku kode OTP |
+| `APP_NAME` | `MineBotPanel` | Nama aplikasi pada subjek email OTP |
+
+### Agar email OTP masuk inbox (bukan spam)
+
+Email OTP dikirim sebagai pesan transaksional: ada preheader, `Auto-Submitted`,
+`X-Auto-Response-Suppress`, `Message-ID` yang memakai domain pengirim, dan
+`X-Entity-Ref-ID` agar tiap kode tidak digabung dalam satu thread. Tidak ada
+tautan/HTML promosi di dalam email. Selain itu, siapkan DNS domain pengirim:
+
+1. **SPF** — tambahkan TXT record di domain `SMTP_FROM`, misalnya
+   `v=spf1 include:<domain-penyedia-smtp> ~all` (sesuaikan dengan provider).
+2. **DKIM** — ambil selector dan private key dari provider, lalu isi
+   `SMTP_DKIM_DOMAIN`, `SMTP_DKIM_SELECTOR`, `SMTP_DKIM_PRIVATE_KEY`.
+3. **DMARC** — mulai dengan `v=DMARC1; p=none; rua=mailto:laporan@domain Anda`
+   sebelum memperketat ke `quarantine`/`reject`.
+4. Pastikan domain & IP pengirim memiliki reputasi baik (jangan mengirim OTP
+   lewat IP shared yang sering dipakai bulk mail) dan hindari kata promosi
+   pada subjek.
+
+Penempatan di inbox tidak bisa dijamin 100% oleh aplikasi—provider email
+tetap memakai reputasi domain, hasil autentikasi SPF/DKIM/DMARC, dan preferensi
+penerima. Setelah diperbarui, cek hasilnya dengan Gmail "Show original" atau
+tools seperti mail-tester.com.
 
 Untuk PostgreSQL:
 
@@ -141,17 +224,35 @@ npm run seed
 
 Semua endpoint diawali `/api`. Cookie `mbp_token` dikirim otomatis oleh browser.
 
+Pendaftaran wajib melalui dua langkah: `POST /auth/register` mengirim kode OTP 6 digit ke email (belum menghasilkan session), lalu `POST /auth/verify-email` memverifikasi kode tersebut dan menghasilkan token. User yang belum verifikasi tidak bisa login (`EMAIL_NOT_VERIFIED`). Lupa kata sandi memakai tiga langkah: `POST /auth/forgot-password` mengirim OTP, `POST /auth/verify-password-reset-otp` menukar OTP dengan token reset sekali pakai, lalu `POST /auth/reset-password` menyimpan kata sandi baru memakai token tersebut. Tanpa `SMTP_HOST`, kode OTP dicetak di log backend untuk keperluan development.
+
 ### Auth
 
 | Method | Path | Fungsi |
 | --- | --- | --- |
-| POST | `/auth/register` | Daftar akun |
+| POST | `/auth/register` | Daftar akun dan kirim kode OTP ke email |
+| POST | `/auth/verify-email` | Verifikasi kode OTP dan buat session |
+| POST | `/auth/resend-verification` | Kirim ulang kode OTP (cooldown 60 detik) |
+| POST | `/auth/forgot-password` | Kirim kode OTP reset kata sandi |
+| POST | `/auth/verify-password-reset-otp` | Verifikasi OTP dan hasilkan token reset sekali pakai |
+| POST | `/auth/reset-password` | Simpan kata sandi baru memakai token reset (bukan OTP langsung) |
 | POST | `/auth/login` | Masuk |
 | POST | `/auth/logout` | Keluar |
 | GET | `/auth/me` | Data user aktif |
 | PATCH | `/auth/profile` | Ubah nama/email/preferensi notifikasi |
 | POST | `/auth/password` | Ubah password |
 | DELETE | `/auth/account` | Hapus akun beserta bot |
+
+### Paket
+
+| Method | Path | Fungsi |
+| --- | --- | --- |
+| GET | `/plans` | Daftar paket dan kuota bot (publik) |
+| POST | `/plans/select` | Pilih/ganti paket akun sendiri |
+| GET | `/payments/methods?plan=pro` | Daftar metode pembayaran Duitku aktif |
+| POST | `/payments` | Buat checkout Duitku (`{ plan, paymentMethod }`) |
+| GET | `/payments/:id` | Cek status order lokal; `?verify=1` mengecek status ke Duitku |
+| POST | `/payments/duitku/callback` | Callback Duitku (verifikasi signature + aktifkan paket otomatis) |
 
 ### Bot & server
 

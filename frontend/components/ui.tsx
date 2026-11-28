@@ -3,6 +3,7 @@
 import { Loader2, X, type LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { useEffect } from 'react';
+import { useLanguage } from '@/components/LanguageProvider';
 import type { BotStatus } from '@/lib/types';
 import { cn, statusLabel, statusTone } from '@/lib/utils';
 
@@ -80,7 +81,7 @@ export function Select({ className, children, ...props }: SelectHTMLAttributes<H
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn('rounded-2xl border border-white/10 bg-ink-850/80 shadow-panel backdrop-blur', className)}>
+    <div className={cn('rounded-2xl border border-white/10 bg-ink-850/80 shadow-panel backdrop-blur transition-[border-color,box-shadow,background-color] duration-300', className)}>
       {children}
     </div>
   );
@@ -122,20 +123,20 @@ export function StatCard({
   hint
 }: {
   label: string;
-  value: string | number;
+  value: ReactNode;
   icon: LucideIcon;
   tone?: keyof typeof statTones;
   hint?: string;
 }) {
   return (
-    <Card className="p-5">
+    <Card className="smooth-card p-5">
       <div className="flex items-start justify-between gap-4">
         <div>
           <p className="text-sm text-slate-400">{label}</p>
-          <p className="mt-2 text-2xl font-semibold text-white">{value}</p>
+          <p className="mt-2 text-2xl font-semibold tabular-nums text-white transition-all duration-300">{value}</p>
           {hint ? <p className="mt-1 text-xs text-slate-500">{hint}</p> : null}
         </div>
-        <span className={cn('rounded-xl p-2.5 ring-1', statTones[tone])}>
+        <span className={cn('rounded-xl p-2.5 ring-1 transition-transform duration-300', statTones[tone])}>
           <Icon className="h-5 w-5" />
         </span>
       </div>
@@ -143,42 +144,46 @@ export function StatCard({
   );
 }
 
-export function PageLoader({ label = 'Memuat...', error }: { label?: string; error?: string }) {
+export function PageLoader({ label, error }: { label?: string; error?: string }) {
+  const { language } = useLanguage();
+  const resolvedLabel = label ?? (language === 'id' ? 'Memuat...' : 'Loading...');
   return (
     <div className="flex min-h-[50vh] flex-col items-center justify-center gap-3 text-center">
       {error ? (
         <>
           <p className="text-sm text-rose-300">{error}</p>
           <Button variant="outline" onClick={() => window.location.reload()}>
-            Coba lagi
+            {language === 'id' ? 'Coba lagi' : 'Try again'}
           </Button>
         </>
       ) : (
-        <Spinner label={label} />
+        <Spinner label={resolvedLabel} />
       )}
     </div>
   );
 }
 
 export function StatusBadge({ status }: { status: BotStatus }) {
+  const { language } = useLanguage();
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ring-1',
+        'inline-flex items-center gap-2 rounded-full px-2.5 py-1 text-xs font-medium ring-1 transition-all duration-300',
         statusTone(status)
       )}
     >
       <span className="h-1.5 w-1.5 rounded-full bg-current" />
-      {statusLabel(status)}
+      {statusLabel(status, language)}
     </span>
   );
 }
 
-export function Spinner({ label = 'Memuat...' }: { label?: string }) {
+export function Spinner({ label }: { label?: string }) {
+  const { language } = useLanguage();
   return (
     <div className="flex items-center justify-center gap-3 py-16 text-sm text-slate-400">
       <Loader2 className="h-5 w-5 animate-spin text-brand-400" />
-      {label}
+      {label ?? (language === 'id' ? 'Memuat...' : 'Loading...')}
     </div>
   );
 }
@@ -215,11 +220,11 @@ export function Modal({
 
   if (!open) return null;
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm">
-      <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-ink-850 p-6 shadow-panel">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm animate-fade-in" onClick={onClose}>
+      <div className="w-full max-w-lg rounded-2xl border border-white/10 bg-ink-850 p-6 shadow-panel animate-scale-in" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
           <h2 className="text-lg font-semibold text-white">{title}</h2>
-          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white">
+          <button onClick={onClose} className="rounded-lg p-1.5 text-slate-400 transition hover:bg-white/5 hover:text-white">
             <X className="h-5 w-5" />
           </button>
         </div>

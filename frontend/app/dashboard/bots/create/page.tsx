@@ -5,14 +5,20 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Bot, Info, Plus, Save, Server } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import type { AuthMode, Bot as BotType, MinecraftServer } from '@/lib/types';
+import { useAuth } from '@/components/AuthProvider';
+import { useLanguage } from '@/components/LanguageProvider';
+import { t } from '@/components/landing/copy';
+import type { AuthMode, Bot as BotType, DashboardStats, MinecraftServer } from '@/lib/types';
 import { Button, Card, DashboardHeader, Field, Input, Select } from '@/components/ui';
 
 const VERSIONS = ['1.21.4', '1.21.1', '1.21', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2'];
 
 export default function CreateBotPage() {
   const router = useRouter();
+  const { user } = useAuth();
+  const { language } = useLanguage();
   const [servers, setServers] = useState<MinecraftServer[]>([]);
+  const [botCount, setBotCount] = useState(0);
   const [name, setName] = useState('');
   const [serverId, setServerId] = useState('');
   const [host, setHost] = useState('');
@@ -26,8 +32,12 @@ export default function CreateBotPage() {
 
   const loadServers = useCallback(async () => {
     try {
-      const data = await apiFetch<{ servers: MinecraftServer[] }>('/api/servers');
-      setServers(data.servers);
+      const [serversData, stats] = await Promise.all([
+        apiFetch<{ servers: MinecraftServer[] }>('/api/servers'),
+        apiFetch<DashboardStats>('/api/stats')
+      ]);
+      setServers(serversData.servers);
+      setBotCount(stats.totalBots);
     } catch {
       // halaman tetap bisa dipakai dengan input manual
     }
@@ -47,6 +57,8 @@ export default function CreateBotPage() {
     }
   };
 
+  const quotaFull = Boolean(user && botCount >= user.botLimit);
+
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
@@ -65,7 +77,7 @@ export default function CreateBotPage() {
       const data = await apiFetch<{ bot: BotType }>('/api/bots', { method: 'POST', body });
       router.push(`/dashboard/bots/${data.bot.id}`);
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal membuat bot.');
+      setError(err instanceof Error ? err.message : t('Gagal membuat bot.', language));
     } finally {
       setSubmitting(false);
     }
@@ -74,34 +86,40 @@ export default function CreateBotPage() {
   return (
     <div className="space-y-7">
       <DashboardHeader
-        title="Buat Bot Baru"
-        subtitle="Isi detail bot Minecraft yang ingin Anda jalankan."
+        title={t('Buat Bot Baru', language)}
+        subtitle={t('Isi detail bot Minecraft yang ingin Anda jalankan.', language)}
         actions={
           <Link href="/dashboard/bots">
-            <Button variant="outline" icon={<ArrowLeft className="h-4 w-4" />}>Kembali</Button>
+            <Button variant="outline" icon={<ArrowLeft className="h-4 w-4" />}>{t('Kembali', language)}</Button>
           </Link>
         }
       />
 
-      <form onSubmit={(event) => void submit(event)} className="grid gap-5 lg:grid-cols-[1.5fr_1fr]">
-        <Card className="p-6">
+      <form onSubmit={(event) => void submit(event)} className="grid gap-5 lg:grid-cols-[1.5fr_1fr] stagger-in">
+        <Card className="smooth-card p-6">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/15 text-brand-300"><Bot className="h-5 w-5" /></span>
             <div>
-              <h2 className="font-semibold text-white">Informasi bot</h2>
-              <p className="text-xs text-slate-500">Nama dan identitas bot di server.</p>
+              <h2 className="font-semibold text-white">{t('Informasi bot', language)}</h2>
+              <p className="text-xs text-slate-500">{t('Nama dan identitas bot di server.', language)}</p>
             </div>
           </div>
 
           <div className="mt-6 space-y-5">
-            {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div> : null}
-            <Field label="Nama bot" hint="Minimal 2 karakter, maksimal 40 karakter.">
+            {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
+            {quotaFull ? (
+              <div className="rounded-xl border border-amber-500/30 bg-amber-500/10 px-4 py-3 text-sm text-amber-200 animate-fade-in">
+                {t('Kuota bot habis ({count}/{limit}). Hapus bot lama atau', language, { count: botCount, limit: user?.botLimit ?? 0 })}{' '}
+                <Link href="/dashboard/plans" className="font-semibold underline underline-offset-2">{t('pilih paket lebih besar', language)}</Link>.
+              </div>
+            ) : null}
+            <Field label={t('Nama bot', language)} hint={t('Minimal 2 karakter, maksimal 40 karakter.', language)}>
               <Input required minLength={2} maxLength={40} value={name} onChange={(event) => setName(event.target.value)} placeholder="Contoh: AFK Farmer" />
             </Field>
 
-            <Field label="Server tersimpan" hint="Opsional. Memilih server akan mengisi host, port, dan versi otomatis.">
+            <Field label={t('Server tersimpan', language)} hint={t('Opsional. Memilih server akan mengisi host, port, dan versi otomatis.', language)}>
               <Select value={serverId} onChange={(event) => chooseServer(event.target.value)}>
-                <option value="">Input manual</option>
+                <option value="">{t('Input manual', language)}</option>
                 {servers.map((server) => (
                   <option key={server.id} value={server.id}>{server.name} — {server.host}:{server.port}</option>
                 ))}
@@ -109,64 +127,65 @@ export default function CreateBotPage() {
             </Field>
 
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Host server">
+              <Field label={t('Host server', language)}>
                 <Input required value={host} onChange={(event) => setHost(event.target.value)} placeholder="mc.example.com" disabled={Boolean(serverId)} />
               </Field>
-              <Field label="Port">
+              <Field label={t('Port', language)}>
                 <Input required type="number" min={1} max={65535} value={port} onChange={(event) => setPort(event.target.value)} disabled={Boolean(serverId)} />
               </Field>
             </div>
 
-            <Field label="Versi Minecraft">
+            <Field label={t('Versi Minecraft', language)}>
               <Select value={minecraftVersion} onChange={(event) => setMinecraftVersion(event.target.value)} disabled={Boolean(serverId)}>
                 {VERSIONS.map((version) => <option key={version} value={version}>{version}</option>)}
               </Select>
             </Field>
 
             <div className="grid gap-5 sm:grid-cols-2">
-              <Field label="Mode login">
+              <Field label={t('Mode login', language)}>
                 <Select value={authMode} onChange={(event) => setAuthMode(event.target.value as AuthMode)}>
-                  <option value="offline">Offline (didukung)</option>
-                  <option value="microsoft">Microsoft (belum didukung)</option>
+                  <option value="offline">{t('Offline (didukung)', language)}</option>
+                  <option value="microsoft">{t('Microsoft (belum didukung)', language)}</option>
                 </Select>
               </Field>
-              <Field label="Username bot" hint="3-16 karakter: huruf, angka, underscore.">
+              <Field label={t('Username bot', language)} hint={t('3-16 karakter: huruf, angka, underscore.', language)}>
                 <Input value={username} onChange={(event) => setUsername(event.target.value)} placeholder="AFK_Bot" />
               </Field>
             </div>
 
-            <Field label="Password (opsional)">
-              <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Kosongkan jika tidak perlu" />
+            <Field label={t('Password (opsional)', language)}>
+              <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t('Kosongkan jika tidak perlu', language)} />
             </Field>
           </div>
 
           <div className="mt-7 flex flex-wrap justify-end gap-2 border-t border-white/5 pt-5">
             <Link href="/dashboard/bots">
-              <Button type="button" variant="outline">Batal</Button>
+              <Button type="button" variant="outline">{t('Batal', language)}</Button>
             </Link>
-            <Button type="submit" loading={submitting} icon={<Save className="h-4 w-4" />}>Buat bot</Button>
+            <Button type="submit" loading={submitting} disabled={quotaFull} icon={<Save className="h-4 w-4" />}>{t('Buat bot', language)}</Button>
           </div>
         </Card>
 
-        <div className="space-y-5">
-          <Card className="p-5">
-            <h3 className="font-semibold text-white">Ringkasan</h3>
+        <div className="space-y-5 stagger-in">
+          <Card className="smooth-card p-5">
+            <h3 className="font-semibold text-white">{t('Ringkasan', language)}</h3>
             <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">Nama</dt><dd className="text-right text-slate-300">{name || '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Nama', language)}</dt><dd className="text-right text-slate-300">{name || '—'}</dd></div>
               <div className="flex justify-between gap-3"><dt className="text-slate-500">Server</dt><dd className="text-right text-slate-300">{servers.find((server) => server.id === serverId)?.name || host || '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">Alamat</dt><dd className="text-right text-slate-300">{serverId ? `${host}:${port}` : host ? `${host}:${port}` : '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">Versi</dt><dd className="text-right text-slate-300">{minecraftVersion}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">Username</dt><dd className="text-right text-slate-300">{username || 'otomatis'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Alamat', language)}</dt><dd className="text-right text-slate-300">{serverId ? `${host}:${port}` : host ? `${host}:${port}` : '—'}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Versi', language)}</dt><dd className="text-right text-slate-300">{minecraftVersion}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">Username</dt><dd className="text-right text-slate-300">{username || t('otomatis', language)}</dd></div>
+              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Kuota bot', language)}</dt><dd className="text-right text-slate-300">{botCount}/{user?.botLimit ?? '—'}</dd></div>
             </dl>
           </Card>
 
-          <Card className="border-sky-400/20 bg-sky-500/5 p-5">
+          <Card className="smooth-card border-sky-400/20 bg-sky-500/5 p-5">
             <div className="flex items-start gap-3">
               <Info className="mt-0.5 h-4 w-4 shrink-0 text-sky-300" />
               <div>
-                <p className="text-sm font-medium text-sky-200">Kompatibilitas worker</p>
+                <p className="text-sm font-medium text-sky-200">{t('Kompatibilitas worker', language)}</p>
                 <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                  Panel menjalankan <code className="rounded bg-black/30 px-1 py-0.5 font-mono">mc-afk-bot</code> dalam mode offline. Bot dengan login Microsoft disimpan tetapi tidak bisa dinyalakan.
+                  {t('Panel menjalankan mc-afk-bot dalam mode offline. Bot dengan login Microsoft disimpan tetapi tidak bisa dinyalakan.', language)}
                 </p>
               </div>
             </div>
@@ -174,7 +193,7 @@ export default function CreateBotPage() {
 
           <Link href="/dashboard/servers">
             <Button variant="outline" className="w-full" icon={<Server className="h-4 w-4" />}>
-              Kelola server tersimpan <Plus className="ml-auto h-3.5 w-3.5" />
+              {t('Kelola server tersimpan', language)} <Plus className="ml-auto h-3.5 w-3.5" />
             </Button>
           </Link>
         </div>

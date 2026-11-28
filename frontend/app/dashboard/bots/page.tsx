@@ -16,6 +16,9 @@ import {
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { controlBot } from '@/lib/botActions';
+import { useLanguage } from '@/components/LanguageProvider';
+import { t } from '@/components/landing/copy';
+import { useNow } from '@/lib/useNow';
 import type { Bot } from '@/lib/types';
 import { formatDuration } from '@/lib/utils';
 import {
@@ -29,25 +32,35 @@ import {
 } from '@/components/ui';
 
 export default function BotsPage() {
+  const { language } = useLanguage();
   const [bots, setBots] = useState<Bot[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [query, setQuery] = useState('');
   const [error, setError] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Bot | null>(null);
+  const [fetchedAt, setFetchedAt] = useState(() => Date.now());
+  const now = useNow(1000);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (silent = false) => {
     try {
       const data = await apiFetch<{ bots: Bot[] }>('/api/bots');
       setBots(data.bots);
+      setFetchedAt(Date.now());
       setLoaded(true);
+      if (!silent) setError('');
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal memuat daftar bot.');
+      if (!silent) setError(err instanceof Error ? err.message : t('Gagal memuat daftar bot.', language));
     }
-  }, []);
+  }, [language]);
 
   useEffect(() => {
     void load();
+  }, [load]);
+
+  useEffect(() => {
+    const id = window.setInterval(() => void load(true), 15000);
+    return () => window.clearInterval(id);
   }, [load]);
 
   const filtered = useMemo(() => {
@@ -80,27 +93,29 @@ export default function BotsPage() {
       setDeleteTarget(null);
       await load();
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Gagal menghapus bot.');
+      setError(err instanceof Error ? err.message : t('Gagal menghapus bot.', language));
     } finally {
       setBusyId(null);
     }
   };
 
-  if (!loaded && !error) return <PageLoader label="Memuat bot..." />;
+  if (!loaded && !error) return <PageLoader label={t('Memuat bot...', language)} />;
+
+  const elapsed = Math.max(0, now - fetchedAt);
 
   return (
     <div className="space-y-7">
       <DashboardHeader
-        title="Bot Saya"
-        subtitle="Kelola semua bot Minecraft yang Anda miliki."
+        title={t('Bot Saya', language)}
+        subtitle={t('Kelola semua bot Minecraft yang Anda miliki.', language)}
         actions={
           <Link href="/dashboard/bots/create">
-            <Button icon={<Plus className="h-4 w-4" />}>Buat bot baru</Button>
+            <Button icon={<Plus className="h-4 w-4" />}>{t('Buat bot baru', language)}</Button>
           </Link>
         }
       />
 
-      {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200">{error}</div> : null}
+      {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
 
       <div className="flex items-center gap-3">
         <div className="relative max-w-sm flex-1">
@@ -108,7 +123,7 @@ export default function BotsPage() {
           <input
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Cari nama, username, atau host..."
+            placeholder={t('Cari nama, username, atau host...', language)}
             className="w-full rounded-xl border border-white/10 bg-ink-900/70 py-2.5 pl-10 pr-3 text-sm text-white placeholder:text-slate-600 outline-none transition focus:border-brand-400/60 focus:ring-2 focus:ring-brand-500/20"
           />
         </div>
@@ -117,20 +132,22 @@ export default function BotsPage() {
 
       {filtered.length === 0 ? (
         <EmptyState
-          title={query ? 'Tidak ada bot yang cocok' : 'Belum ada bot'}
-          description={query ? 'Coba kata kunci lain.' : 'Buat bot pertama Anda untuk mulai mengontrol Minecraft.'}
+          title={query ? t('Tidak ada bot yang cocok', language) : t('Belum ada bot', language)}
+          description={query ? t('Coba kata kunci lain.', language) : t('Buat bot pertama Anda untuk mulai mengontrol Minecraft.', language)}
           action={
             !query ? (
               <Link href="/dashboard/bots/create">
-                <Button icon={<Plus className="h-4 w-4" />}>Buat bot</Button>
+                <Button icon={<Plus className="h-4 w-4" />}>{t('Buat bot', language)}</Button>
               </Link>
             ) : undefined
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3">
-          {filtered.map((bot) => (
-            <Card key={bot.id} className="flex flex-col p-5">
+        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3 stagger-in">
+          {filtered.map((bot) => {
+            const liveUptime = bot.uptimeMs + (bot.status === 'ONLINE' ? elapsed : 0);
+            return (
+            <Card key={bot.id} className="smooth-card flex flex-col p-5">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300 ring-1 ring-brand-500/20">
@@ -150,12 +167,12 @@ export default function BotsPage() {
                   <dd className="mt-1 truncate font-medium text-slate-300">{bot.username}</dd>
                 </div>
                 <div>
-                  <dt className="text-slate-500">Versi MC</dt>
+                  <dt className="text-slate-500">{t('Versi MC', language)}</dt>
                   <dd className="mt-1 font-medium text-slate-300">{bot.minecraftVersion}</dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">Uptime</dt>
-                  <dd className="mt-1 inline-flex items-center gap-1.5 font-medium text-slate-300"><Clock3 className="h-3 w-3 text-slate-500" /> {formatDuration(bot.uptimeMs)}</dd>
+                  <dd className="mt-1 inline-flex items-center gap-1.5 font-medium tabular-nums text-slate-300"><Clock3 className="h-3 w-3 text-slate-500" /> {formatDuration(liveUptime)}</dd>
                 </div>
                 <div>
                   <dt className="text-slate-500">Auth</dt>
@@ -165,10 +182,10 @@ export default function BotsPage() {
 
               <div className="mt-5 flex flex-wrap gap-2 border-t border-white/5 pt-4">
                 <Link href={`/dashboard/bots/${bot.id}/console`}>
-                  <Button variant="outline" size="sm" icon={<TerminalSquare className="h-3.5 w-3.5" />}>Konsol</Button>
+                  <Button variant="outline" size="sm" icon={<TerminalSquare className="h-3.5 w-3.5" />}>{t('Konsol', language)}</Button>
                 </Link>
                 <Link href={`/dashboard/bots/${bot.id}`}>
-                  <Button variant="outline" size="sm" icon={<Pencil className="h-3.5 w-3.5" />}>Detail</Button>
+                  <Button variant="outline" size="sm" icon={<Pencil className="h-3.5 w-3.5" />}>{t('Detail', language)}</Button>
                 </Link>
                 {bot.status === 'ONLINE' ? (
                   <Button variant="outline" size="sm" loading={busyId === bot.id} onClick={() => void act(bot.id, 'stop')} icon={<Square className="h-3.5 w-3.5" />}>Stop</Button>
@@ -176,20 +193,25 @@ export default function BotsPage() {
                   <Button variant="outline" size="sm" loading={busyId === bot.id} onClick={() => void act(bot.id, 'start')} icon={<Play className="h-3.5 w-3.5" />}>Start</Button>
                 )}
                 <Button variant="outline" size="sm" loading={busyId === bot.id} onClick={() => void act(bot.id, 'restart')} icon={<RotateCcw className="h-3.5 w-3.5" />}>Restart</Button>
-                <Button variant="danger" size="sm" className="ml-auto" onClick={() => setDeleteTarget(bot)} icon={<Trash2 className="h-3.5 w-3.5" />}>Hapus</Button>
+                <Button variant="danger" size="sm" className="ml-auto" onClick={() => setDeleteTarget(bot)} icon={<Trash2 className="h-3.5 w-3.5" />}>{t('Hapus', language)}</Button>
               </div>
             </Card>
-          ))}
+            );
+          })}
         </div>
       )}
 
-      <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title="Hapus bot?">
+      <Modal open={Boolean(deleteTarget)} onClose={() => setDeleteTarget(null)} title={t('Hapus bot?', language)}>
         <p className="text-sm leading-relaxed text-slate-400">
-          Bot <span className="font-medium text-white">{deleteTarget?.name}</span> akan dimatikan dan dihapus beserta lognya. Tindakan ini tidak bisa dibatalkan.
+          {language === 'id' ? (
+            <>Bot <span className="font-medium text-white">{deleteTarget?.name}</span> akan dimatikan dan dihapus beserta lognya. Tindakan ini tidak bisa dibatalkan.</>
+          ) : (
+            <>Bot <span className="font-medium text-white">{deleteTarget?.name}</span> will be stopped and deleted along with its logs. This action cannot be undone.</>
+          )}
         </p>
         <div className="mt-6 flex justify-end gap-2">
-          <Button variant="outline" onClick={() => setDeleteTarget(null)}>Batal</Button>
-          <Button variant="danger" loading={busyId === deleteTarget?.id} onClick={() => void remove()}>Ya, hapus</Button>
+          <Button variant="outline" onClick={() => setDeleteTarget(null)}>{t('Batal', language)}</Button>
+          <Button variant="danger" loading={busyId === deleteTarget?.id} onClick={() => void remove()}>{t('Ya, hapus', language)}</Button>
         </div>
       </Modal>
     </div>

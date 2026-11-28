@@ -3,11 +3,13 @@ const API_URL = (process.env.NEXT_PUBLIC_API_URL || 'http://localhost:4000').rep
 export class ApiError extends Error {
   status: number;
   code?: string;
+  retryAfterSeconds?: number;
 
-  constructor(message: string, status: number, code?: string) {
+  constructor(message: string, status: number, code?: string, retryAfterSeconds?: number) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfterSeconds = retryAfterSeconds;
   }
 }
 
@@ -27,9 +29,18 @@ export async function api<T>(path: string, options: ApiOptions = {}): Promise<T>
     body: body === undefined ? undefined : JSON.stringify(body)
   });
 
-  const data = (await response.json().catch(() => ({}))) as T & { error?: string; code?: string };
+  const data = (await response.json().catch(() => ({}))) as T & {
+    error?: string;
+    code?: string;
+    retryAfterSeconds?: number;
+  };
   if (!response.ok) {
-    throw new ApiError(data.error || `Permintaan gagal (${response.status})`, response.status, data.code);
+    throw new ApiError(
+      data.error || `Permintaan gagal (${response.status})`,
+      response.status,
+      data.code,
+      data.retryAfterSeconds
+    );
   }
   return data;
 }

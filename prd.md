@@ -8,6 +8,8 @@
 **Target:** Minecraft Bot Management SaaS  
 **Architecture:** Frontend + Backend API + Bot Worker + Database
 
+**Worker Architecture:** Worker Pool + Bot Scheduler + Docker + Worker Heartbeat
+
 ---
 
 # 1. Overview
@@ -363,7 +365,8 @@ Sistem harus memvalidasi:
 - Port valid.
 - Minecraft version tersedia.
 - User memiliki permission untuk membuat bot.
-- User tidak melebihi bot limit.
+- User sudah memilih paket saat pertama kali masuk panel.
+- User tidak melebihi bot limit sesuai paketnya.
 
 ---
 
@@ -753,48 +756,1236 @@ created_at
 
 Bot tidak dijalankan di browser dan tidak dijalankan langsung dari frontend hosting.
 
-Recommended architecture:
+Sistem menggunakan **Worker Pool** untuk menjalankan bot Minecraft secara terpisah dari Frontend dan Backend API.
+
+### Architecture
 
 ```mermaid
 flowchart TD
-    INTERNET[Internet] --> FE[Next.js Frontend<br/>Vercel / Similar]
-    FE -->|HTTPS| API[Backend API<br/>Node.js/TS]
+    INTERNET[Internet] --> FE[Next.js Frontend<br/>Vercel]
+    FE -->|HTTPS| API[Backend API<br/>Node.js + TypeScript]
+
     API --> DB[(PostgreSQL)]
-    API --> BM[Bot Manager]
-    BM --> DC[Docker Containers]
-    DC --> B1[Bot #1]
-    DC --> B2[Bot #2]
-    DC --> B3[Bot #3]
-    B1 --> M1[Minecraft Server]
-    B2 --> M2[Minecraft Server]
-    B3 --> M3[Minecraft Server]
+    API --> BS[Bot Scheduler]
+
+    BS --> WP[Worker Pool]
+
+    WP --> W1[Worker 1]
+    WP --> W2[Worker 2]
+    WP --> W3[Worker 3]
+
+    W1 --> D1[Docker]
+    W2 --> D2[Docker]
+    W3 --> D3[Docker]
+
+    D1 --> B1[Bot Containers]
+    D2 --> B2[Bot Containers]
+    D3 --> B3[Bot Containers]
+
+    B1 --> MC[Minecraft Servers]
+    B2 --> MC
+    B3 --> MC
 ```
+
+### Komponen
+
+**Frontend**
+
+Bertanggung jawab terhadap:
+
+- Dashboard.
+- Bot management.
+- Server management.
+- Bot status.
+- Live console.
+
+**Backend API**
+
+Bertanggung jawab terhadap:
+
+- Authentication.
+- Authorization.
+- Bot CRUD.
+- Worker registration.
+- Worker health monitoring.
+- Bot assignment.
+- Bot lifecycle.
+- Resource management.
+
+**Bot Scheduler**
+
+Bertanggung jawab memilih worker yang sesuai ketika bot dijalankan.
+
+Scheduler mempertimbangkan:
+
+- Worker status.
+- CPU usage.
+- RAM usage.
+- Jumlah bot aktif.
+- Kapasitas worker.
+- Availability worker.
+
+**Worker**
+
+Worker adalah server/proses terpisah yang bertugas menjalankan bot Minecraft.
+
+Worker tidak menangani:
+
+- Login user.
+- Dashboard.
+- Authentication user.
+- Database utama.
+
+Worker fokus pada:
+
+- Menjalankan bot.
+- Menghentikan bot.
+- Restart bot.
+- Mengirim status.
+- Mengirim log.
+- Menjalankan Docker container.
 
 ---
 
-# 19. Docker
+# 19. Worker Pool
 
-Setiap bot dapat dijalankan dalam container terpisah.
+Sistem menggunakan beberapa worker yang tergabung dalam satu **Worker Pool**.
 
 Contoh:
 
 ```text
-minecraft-bot-001
-minecraft-bot-002
-minecraft-bot-003
+Worker Pool
+
+├── Worker 1
+│   ├── Bot 1
+│   ├── Bot 2
+│   └── Bot 3
+│
+├── Worker 2
+│   ├── Bot 4
+│   └── Bot 5
+│
+└── Worker 3
+    ├── Bot 6
+    ├── Bot 7
+    └── Bot 8
 ```
 
-Keuntungan:
+Setiap worker mempunyai kapasitas bot dan resource yang berbeda sesuai spesifikasi server.
+
+### Worker Status
+
+```text
+ONLINE
+BUSY
+OFFLINE
+DRAINING
+ERROR
+```
+
+**DRAINING** berarti worker tidak menerima bot baru, tetapi bot yang sedang berjalan masih dapat menyelesaikan prosesnya.
+
+### Worker Heartbeat
+
+Worker mengirim heartbeat secara berkala ke Backend.
+
+Data yang dikirim:
+
+```text
+worker_id
+status
+cpu_usage
+memory_usage
+active_bot_count
+max_bot_count
+last_heartbeat
+```
+
+Jika heartbeat tidak diterima dalam waktu tertentu, worker dianggap tidak tersedia dan Scheduler tidak memberikan bot baru kepada worker tersebut.
+
+---
+
+# 20. Bot Scheduler
+
+Bot Scheduler bertugas memilih worker yang sesuai ketika user menjalankan bot.
+
+### Start Bot Flow
+
+```mermaid
+flowchart TD
+    A[User klik Start] --> B[Backend]
+    B --> C[Validasi Bot]
+    C --> D[Check User Bot Limit]
+    D --> E[Bot Scheduler]
+    E --> F{Worker Available?}
+
+    F -->|Yes| G[Pilih Worker]
+    F -->|No| H[Queue / Error]
+
+    G --> I[Create Bot Container]
+    I --> J[Start Bot]
+    J --> K[Connect Minecraft Server]
+    K --> L[ONLINE]
+```
+
+### Worker Selection
+
+Scheduler memilih worker berdasarkan prioritas:
+
+```text
+1. Worker ONLINE
+2. Capacity masih tersedia
+3. Resource mencukupi
+4. Tidak sedang DRAINING
+5. Beban worker paling rendah
+```
+
+Contoh:
+
+```text
+Worker 1
+CPU: 80%
+RAM: 75%
+Bots: 10/10
+→ Tidak tersedia
+
+Worker 2
+CPU: 35%
+RAM: 40%
+Bots: 3/10
+→ Dipilih
+
+Worker 3
+CPU: 60%
+RAM: 55%
+Bots: 7/10
+→ Tidak diprioritaskan
+```
+
+---
+
+# 21. Bot Assignment
+
+Setiap bot memiliki worker yang menjalankannya.
+
+Database `BOT` menyimpan:
+
+```text
+id
+user_id
+name
+server_id
+worker_id
+container_id
+minecraft_version
+status
+created_at
+updated_at
+```
+
+### Assignment Flow
+
+```mermaid
+flowchart LR
+    USER[User] --> API[Backend API]
+    API --> SCH[Bot Scheduler]
+    SCH --> W[Worker]
+    W --> C[Docker Container]
+    C --> BOT[Mineflayer Bot]
+    BOT --> MC[Minecraft Server]
+```
+
+Scheduler harus mencatat worker yang dipilih agar Backend mengetahui lokasi eksekusi setiap bot.
+
+---
+
+# 22. Docker
+
+Setiap bot dapat dijalankan dalam container terpisah pada worker.
+
+Contoh:
+
+```text
+Worker 1
+│
+├── Container Bot 001
+├── Container Bot 002
+└── Container Bot 003
+```
+
+### Keuntungan
 
 - Isolasi antar bot.
 - Bot mudah dihentikan.
 - Bot mudah di-restart.
 - Resource dapat dibatasi.
+- Crash satu bot tidak harus menghentikan bot lain.
 - Deployment lebih mudah.
 - Tidak membuat semua bot berada dalam satu proses.
 
+### Resource Limit
+
+Setiap container dapat memiliki:
+
+```text
+CPU Limit
+Memory Limit
+Process Limit
+```
+
 ---
 
+# 23. Worker Registration
+
+Worker harus melakukan registration ke Backend ketika pertama kali dijalankan.
+
+### Registration Flow
+
+```mermaid
+sequenceDiagram
+    participant W as Worker
+    participant API as Backend API
+    participant DB as PostgreSQL
+
+    W->>API: Register Worker
+    API->>DB: Save Worker
+    API-->>W: Worker Registered
+
+    loop Heartbeat
+        W->>API: Heartbeat + Resource Status
+        API->>DB: Update Worker Status
+    end
+```
+
+Worker menggunakan credential khusus worker.
+
+Credential worker tidak boleh disimpan di frontend.
+
+---
+
+# 24. Worker Monitoring
+
+Admin dapat melihat kondisi seluruh worker.
+
+Contoh informasi:
+
+```text
+Worker ID
+Status
+CPU Usage
+RAM Usage
+Active Bots
+Maximum Bots
+Last Heartbeat
+```
+
+Contoh:
+
+```text
+Worker 1
+Status: ONLINE
+CPU: 32%
+RAM: 45%
+Bots: 4 / 10
+
+Worker 2
+Status: ONLINE
+CPU: 61%
+RAM: 67%
+Bots: 7 / 10
+
+Worker 3
+Status: OFFLINE
+Last Heartbeat: 5 minutes ago
+Bots: 0
+```
+
+Admin dapat:
+
+- Melihat worker.
+- Mengaktifkan worker.
+- Menonaktifkan worker.
+- Melakukan drain worker.
+- Melihat resource usage.
+- Melihat bot yang sedang berjalan.
+- Menghentikan bot tertentu.
+
+---
+
+# 25. Worker Scaling
+
+Worker dapat ditambahkan apabila jumlah bot meningkat.
+
+Contoh:
+
+```text
+10 Bot
+↓
+2 Worker
+
+30 Bot
+↓
+4 Worker
+
+60 Bot
+↓
+8 Worker
+```
+
+Penambahan worker tidak mengubah Frontend dan Backend.
+
+```mermaid
+flowchart TD
+    API[Backend API] --> SCH[Bot Scheduler]
+
+    SCH --> W1[Worker 1]
+    SCH --> W2[Worker 2]
+    SCH --> W3[Worker 3]
+    SCH --> W4[Worker 4]
+    SCH --> W5[Worker 5]
+```
+
+Kapasitas sistem dapat ditingkatkan secara horizontal dengan menambah worker.
+
+---
+
+# 26. Worker Failure & Recovery
+
+Jika worker mati atau tidak mengirim heartbeat:
+
+```mermaid
+flowchart TD
+    A[Worker Heartbeat Lost] --> B[Mark Worker Offline]
+    B --> C[Stop New Bot Assignment]
+    C --> D[Check Running Bots]
+    D --> E{Bot Recoverable?}
+
+    E -->|Yes| F[Assign to Available Worker]
+    E -->|No| G[Set Bot ERROR]
+```
+
+Status recovery:
+
+```text
+ONLINE
+↓
+WORKER_UNAVAILABLE
+↓
+RECOVERING
+↓
+STARTING
+↓
+ONLINE
+```
+
+atau:
+
+```text
+ONLINE
+↓
+WORKER_UNAVAILABLE
+↓
+ERROR
+```
+
+jika recovery gagal.
+
+Sistem tidak boleh menandai bot `ONLINE` sebelum worker baru berhasil menjalankan bot.
+
+---
+
+# 27. Worker Security
+
+Worker memiliki akses terbatas.
+
+Worker hanya boleh berkomunikasi dengan Backend melalui API yang terautentikasi.
+
+```text
+Worker
+   │
+   │ Worker Authentication
+   ↓
+Backend API
+```
+
+Security:
+
+- Worker authentication.
+- Worker secret.
+- HTTPS/TLS.
+- Request authentication.
+- Authorization.
+- Rate limiting.
+- Input validation.
+- Log monitoring.
+- Secret tidak disimpan di frontend.
+
+Worker tidak perlu memiliki akses langsung ke database kecuali memang diperlukan oleh implementasi.
+
+---
+
+# 28. Server Credentials
+
+Credential Minecraft merupakan data sensitif.
+
+Credential:
+
+- Tidak dikirim ke frontend secara sembarangan.
+- Tidak disimpan plain text jika memungkinkan.
+- Tidak dimasukkan ke source code.
+- Tidak ditampilkan pada console/log.
+- Menggunakan secret management atau encryption sesuai kebutuhan.
+
+Flow:
+
+```mermaid
+flowchart LR
+    FE[Frontend] --> API[Backend]
+    API --> SCH[Bot Scheduler]
+    SCH --> W[Worker]
+    W --> BOT[Bot Container]
+    BOT --> MC[Minecraft Server]
+```
+
+---
+
+# 29. Worker & Multi-User Execution
+
+Sistem harus mendukung banyak user yang menjalankan banyak bot secara bersamaan sesuai batas resource dan paket.
+
+Contoh:
+
+```text
+User A
+├── Bot A1
+├── Bot A2
+└── Bot A3
+
+User B
+├── Bot B1
+└── Bot B2
+
+User C
+├── Bot C1
+├── Bot C2
+└── Bot C3
+```
+
+Scheduler mendistribusikan bot ke worker:
+
+```text
+Worker 1
+├── Bot A1
+├── Bot B1
+└── Bot C1
+
+Worker 2
+├── Bot A2
+├── Bot C2
+└── Bot C3
+
+Worker 3
+├── Bot A3
+└── Bot B2
+```
+
+Distribusi worker dilakukan otomatis oleh Scheduler.
+
+**Worker digunakan untuk scaling dan isolasi resource, bukan untuk menghindari atau melewati pembatasan IP, anti-cheat, rate limit, ban, atau access restriction dari Minecraft server.**
+
+Jika sebuah server membatasi jumlah akun/koneksi dari sumber tertentu, sistem harus menghormati batas tersebut atau menggunakan konfigurasi/izin resmi dari administrator server.
+
+---
+
+# 30. Deployment
+
+## Frontend
+
+```text
+Next.js
+↓
+Vercel
+```
+
+## Backend
+
+```text
+Node.js + TypeScript
+↓
+Docker
+↓
+Linux VPS
+```
+
+## Database
+
+```text
+PostgreSQL
+↓
+Managed PostgreSQL
+```
+
+## Worker
+
+Worker dijalankan pada Linux server/VPS.
+
+```text
+Linux VPS
+↓
+Worker Service
+↓
+Docker
+↓
+Bot Containers
+```
+
+Jika diperlukan lebih banyak kapasitas:
+
+```text
+VPS 1
+└── Worker 1
+
+VPS 2
+└── Worker 2
+
+VPS 3
+└── Worker 3
+```
+
+Semua worker terhubung ke Backend yang sama.
+
+---
+
+# 31. Environment Variables
+
+Frontend:
+
+```env
+NEXT_PUBLIC_API_URL=
+```
+
+Backend:
+
+```env
+DATABASE_URL=
+JWT_SECRET=
+CORS_ORIGIN=
+```
+
+Worker:
+
+```env
+BOT_MANAGER_URL=
+BOT_SECRET=
+WORKER_ID=
+```
+
+Credential sensitif tidak boleh dimasukkan langsung ke source code.
+
+---
+
+# 32. Recommended Project Structure
+
+```text
+minebot-panel/
+│
+├── frontend/
+│   ├── app/
+│   │   ├── page.tsx
+│   │   ├── login/
+│   │   ├── register/
+│   │   └── dashboard/
+│   │
+│   ├── components/
+│   ├── lib/
+│   └── types/
+│
+├── backend/
+│   ├── src/
+│   │   ├── modules/
+│   │   │   ├── auth/
+│   │   │   ├── users/
+│   │   │   ├── bots/
+│   │   │   ├── servers/
+│   │   │   ├── workers/
+│   │   │   └── scheduler/
+│   │   │
+│   │   ├── middleware/
+│   │   ├── routes/
+│   │   └── server.ts
+│   │
+│   └── prisma/
+│       └── schema.prisma
+│
+├── worker/
+│   ├── src/
+│   │   ├── bot/
+│   │   ├── docker/
+│   │   ├── heartbeat/
+│   │   └── index.ts
+│   │
+│   └── Dockerfile
+│
+├── docker/
+│   └── bot/
+│       └── Dockerfile
+│
+├── docker-compose.yml
+└── README.md
+```
+
+---
+
+# 33. Database Worker
+
+Tambahkan tabel `WORKER`.
+
+```mermaid
+erDiagram
+    USER ||--o{ BOT : owns
+    USER ||--o{ SERVER : owns
+    SERVER ||--o{ BOT : used_by
+    WORKER ||--o{ BOT : runs
+    BOT ||--o{ BOT_LOG : has
+
+    USER {
+        string id
+        string name
+        string email
+        string password_hash
+        string role
+        datetime created_at
+        datetime updated_at
+    }
+
+    BOT {
+        string id
+        string user_id
+        string server_id
+        string worker_id
+        string container_id
+        string name
+        string minecraft_version
+        string status
+        datetime created_at
+        datetime updated_at
+    }
+
+    SERVER {
+        string id
+        string user_id
+        string name
+        string host
+        int port
+        string minecraft_version
+        datetime created_at
+        datetime updated_at
+    }
+
+    WORKER {
+        string id
+        string name
+        string status
+        string host
+        int max_bots
+        int active_bots
+        float cpu_usage
+        float memory_usage
+        datetime last_heartbeat
+        datetime created_at
+        datetime updated_at
+    }
+
+    BOT_LOG {
+        string id
+        string bot_id
+        string level
+        string message
+        datetime created_at
+    }
+```
+
+### Worker Fields
+
+```text
+id
+name
+status
+host
+max_bots
+active_bots
+cpu_usage
+memory_usage
+last_heartbeat
+created_at
+updated_at
+```
+
+---
+
+# 34. Bot Manager
+
+Bot Manager berada di Backend dan berkomunikasi dengan Worker.
+
+```mermaid
+flowchart TD
+    API[Backend API] --> BM[Bot Manager]
+    BM --> SCH[Bot Scheduler]
+    SCH --> W[Selected Worker]
+    W --> DC[Docker]
+    DC --> BOT[Mineflayer Bot]
+    BOT --> MC[Minecraft Server]
+```
+
+Bot Manager bertanggung jawab terhadap:
+
+- Start bot.
+- Stop bot.
+- Restart bot.
+- Assign worker.
+- Release worker.
+- Monitoring status.
+- Recovery.
+- Logging.
+
+---
+
+# 35. Bot Lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED
+
+    CREATED --> QUEUED
+    QUEUED --> STARTING
+    STARTING --> ONLINE
+
+    ONLINE --> STOPPING
+    STOPPING --> STOPPED
+
+    ONLINE --> DISCONNECTED
+    DISCONNECTED --> RECOVERING
+
+    RECOVERING --> STARTING
+    RECOVERING --> ERROR
+
+    ONLINE --> RESTARTING
+    RESTARTING --> STARTING
+
+    ERROR --> STARTING
+```
+
+---
+
+# 36. Resource Management
+
+Setiap worker memiliki kapasitas tertentu.
+
+Contoh:
+
+```text
+Worker 1
+Maximum Bots: 10
+Active Bots: 7
+CPU: 55%
+RAM: 60%
+Status: ONLINE
+```
+
+Scheduler tidak boleh memberikan bot baru jika:
+
+```text
+active_bots >= max_bots
+```
+
+atau resource worker sudah melewati batas yang ditentukan.
+
+Flow:
+
+```mermaid
+flowchart TD
+    A[Start Bot] --> B[Check User Bot Limit]
+    B --> C{Allowed?}
+
+    C -->|No| D[Bot Limit Error]
+    C -->|Yes| E[Find Available Worker]
+
+    E --> F{Worker Available?}
+
+    F -->|No| G[Queue Bot]
+    F -->|Yes| H[Assign Worker]
+
+    H --> I[Create Container]
+    I --> J[Start Bot]
+```
+
+---
+
+# 37. Admin Panel Worker
+
+Admin panel menampilkan monitoring worker:
+
+```text
+Worker ID
+Status
+Host
+CPU Usage
+RAM Usage
+Active Bots
+Maximum Bots
+Last Heartbeat
+```
+
+Admin dapat:
+
+- Melihat worker.
+- Melihat bot pada worker.
+- Mengaktifkan/nonaktifkan worker.
+- Melakukan drain worker.
+- Melihat resource usage.
+- Menghentikan bot tertentu.
+- Melihat system logs.
+
+---
+
+# 38. Scalability
+
+Arsitektur Worker Pool memungkinkan sistem berkembang secara horizontal.
+
+```mermaid
+flowchart TD
+    API[Backend] --> SCH[Bot Scheduler]
+
+    SCH --> W1[Worker 1]
+    SCH --> W2[Worker 2]
+    SCH --> W3[Worker 3]
+    SCH --> W4[Worker 4]
+    SCH --> W5[Worker 5]
+
+    W1 --> B1[Bot Containers]
+    W2 --> B2[Bot Containers]
+    W3 --> B3[Bot Containers]
+    W4 --> B4[Bot Containers]
+    W5 --> B5[Bot Containers]
+```
+
+Penambahan worker tidak memerlukan perubahan pada Frontend.
+
+Kapasitas sistem bergantung pada:
+
+- Jumlah worker.
+- CPU.
+- RAM.
+- Network capacity.
+- Maximum bot per worker.
+- Limit yang ditetapkan oleh server Minecraft.
+
+---
+
+# 39. Development Phases
+
+## Phase 1 — Landing Page
+
+Implement:
+
+- Navbar.
+- Hero.
+- Features.
+- How It Works.
+- CTA.
+- Login/Register buttons.
+- Responsive design.
+
+## Phase 2 — Authentication
+
+Implement:
+
+- Register.
+- Login.
+- Logout.
+- Session.
+- Protected routes.
+- User profile.
+
+## Phase 3 — Dashboard
+
+Implement:
+
+- Sidebar.
+- Dashboard statistics.
+- Bot list.
+- Server list.
+- Responsive layout.
+
+## Phase 4 — Bot CRUD
+
+Implement:
+
+- Create bot.
+- Edit bot.
+- Delete bot.
+- Bot detail.
+- Server configuration.
+
+## Phase 5 — Backend Bot Manager
+
+Implement:
+
+- Start bot.
+- Stop bot.
+- Restart bot.
+- Status detection.
+- Process management.
+
+## Phase 6 — Worker
+
+Implement:
+
+- Worker registration.
+- Worker authentication.
+- Heartbeat.
+- Resource reporting.
+- Worker status.
+- Worker capacity.
+
+## Phase 7 — Bot Scheduler
+
+Implement:
+
+- Worker selection.
+- Bot assignment.
+- Capacity check.
+- Queue.
+- Worker release.
+
+## Phase 8 — Minecraft Integration
+
+Implement:
+
+- Mineflayer.
+- Minecraft connection.
+- Bot authentication.
+- Connection status.
+- Disconnect handling.
+- Basic bot events.
+
+## Phase 9 — Real-Time Console
+
+Implement:
+
+- WebSocket.
+- Live status.
+- Live logs.
+- Connection events.
+
+## Phase 10 — Docker
+
+Implement:
+
+- Dockerfile.
+- Bot container.
+- Container lifecycle.
+- Resource limits.
+- Container monitoring.
+
+## Phase 11 — Worker Recovery
+
+Implement:
+
+- Heartbeat timeout.
+- Worker offline detection.
+- Bot recovery.
+- Reassignment to available worker.
+- Error state.
+
+## Phase 12 — Admin Panel
+
+Implement:
+
+- User management.
+- Bot monitoring.
+- Worker monitoring.
+- Resource monitoring.
+- System logs.
+
+## Phase 13 — Production
+
+Implement:
+
+- HTTPS.
+- Domain.
+- Database backup.
+- Monitoring.
+- Error logging.
+- Rate limiting.
+- Security hardening.
+
+---
+
+# 40. MVP Scope
+
+Versi pertama tidak perlu langsung memiliki semua fitur.
+
+### MVP
+
+```mermaid
+flowchart TD
+    A[Landing Page] --> B[Register]
+    B --> C[Login]
+    C --> D[Dashboard]
+    D --> E[Create Bot]
+    E --> F[Bot Scheduler]
+    F --> G[Worker]
+    G --> H[Docker Container]
+    H --> I[Minecraft Server]
+    I --> J[Online]
+    J --> K[Stop Bot]
+```
+
+Fitur MVP:
+
+- Landing page.
+- Register/login.
+- Dashboard.
+- Create bot.
+- Bot configuration.
+- Start bot.
+- Stop bot.
+- Restart bot.
+- Bot status.
+- Basic console.
+- PostgreSQL.
+- Mineflayer.
+- Node.js backend.
+- Docker.
+- Minimal 1 worker.
+- Worker registration.
+- Worker heartbeat.
+- Bot Scheduler.
+
+### Setelah MVP
+
+Tambahkan:
+
+- Multiple workers.
+- Auto worker scaling.
+- WebSocket.
+- Admin panel.
+- Resource monitoring.
+- Subscription.
+- Pricing.
+- Payment.
+- Auto restart.
+- Advanced logs.
+- Notification.
+- Server templates.
+- Worker recovery.
+
+---
+
+# 41. Success Metrics
+
+Produk dianggap berhasil apabila:
+
+- User dapat register tanpa error.
+- User dapat login.
+- User dapat membuat bot.
+- User dapat menjalankan bot.
+- Bot dapat terhubung ke server yang diizinkan.
+- Status bot dapat ditampilkan dengan benar.
+- User dapat menghentikan bot.
+- User dapat melihat console.
+- Satu user dapat memiliki lebih dari satu bot sesuai limit.
+- Banyak bot dapat didistribusikan ke worker sesuai kapasitas.
+- Worker dapat mengirim heartbeat.
+- Backend dapat mendeteksi worker offline.
+- Bot tidak dapat diakses atau dikontrol oleh user lain.
+- Worker tidak digunakan untuk menghindari pembatasan server Minecraft.
+
+---
+
+# 42. Final Architecture
+
+```mermaid
+flowchart TD
+    USER[Users] --> LANDING[Landing Page<br/>Next.js]
+    LANDING --> AUTH[Authentication]
+    AUTH --> DASH[Dashboard<br/>Next.js + React]
+
+    DASH -->|REST / WebSocket| API[Backend API<br/>Node.js + TypeScript]
+
+    API --> DB[(PostgreSQL)]
+    API --> AS[Auth Service]
+    API --> BM[Bot Manager]
+    API --> WS[WebSocket Service]
+
+    BM --> SCH[Bot Scheduler]
+    SCH --> WP[Worker Pool]
+
+    WP --> W1[Worker 1]
+    WP --> W2[Worker 2]
+    WP --> W3[Worker 3]
+
+    W1 --> D1[Docker]
+    W2 --> D2[Docker]
+    W3 --> D3[Docker]
+
+    D1 --> B1[Bot Containers]
+    D2 --> B2[Bot Containers]
+    D3 --> B3[Bot Containers]
+
+    B1 --> MC[Minecraft Servers]
+    B2 --> MC
+    B3 --> MC
+```
+
+---
+
+# 43. Recommended Final Stack
+
+Untuk project ini, stack utama yang direkomendasikan adalah:
+
+**Frontend**
+
+- Next.js
+- React
+- TypeScript
+- Tailwind CSS
+
+**Backend**
+
+- Node.js
+- TypeScript
+- Fastify/Express
+
+**Database**
+
+- PostgreSQL
+- Prisma
+
+**Minecraft**
+
+- Mineflayer
+- Node.js
+- TypeScript
+
+**Infrastructure**
+
+- Docker
+- Linux VPS
+- Worker Pool
+- Bot Scheduler
+- WebSocket
+
+**Deployment**
+
+- Vercel → Frontend
+- VPS → Backend API
+- Linux VPS/Server → Worker
+- Managed PostgreSQL → Database
+- GitHub → Source Code
+
+Dengan arsitektur ini, sistem dapat menggunakan **TypeScript end-to-end** untuk frontend, backend, worker, dan bot sehingga lebih mudah dipelihara dan dikembangkan.
 # 20. Real-Time Communication
 
 Frontend membutuhkan informasi status bot secara real-time.
@@ -928,17 +2119,20 @@ Gunakan:
 
 Karena setiap bot menggunakan CPU/RAM, sistem harus mempunyai limit.
 
-Contoh:
+User baru wajib memilih paket setelah login sebelum membuat bot.
 
 ```text
-Free Plan
-Maximum 1 bot
+Free
+Maximum 2 bot
 
-Premium
+Pro
 Maximum 5 bots
+
+Enterprise
+Maximum 20 bots
 ```
 
-Backend harus memeriksa limit sebelum menjalankan bot.
+Paket dapat diganti user kapan saja; admin dapat menyesuaikan batas bot per user. Backend harus memeriksa limit sebelum membuat dan menjalankan bot.
 
 ```mermaid
 flowchart TD

@@ -49,7 +49,29 @@ export const env = {
   maxLogsPerBot: int(process.env.MAX_LOGS_PER_BOT, 1000),
   cookieName: 'mbp_token',
   backendDir,
-  projectRoot
+  projectRoot,
+  duitkuMerchantCode: process.env.DUITKU_MERCHANT_CODE || '',
+  duitkuApiKey: process.env.DUITKU_API_KEY || '',
+  duitkuEnv: (process.env.DUITKU_ENV || 'sandbox').toLowerCase() === 'production' ? 'production' : 'sandbox',
+  duitkuCallbackUrl: process.env.DUITKU_CALLBACK_URL || '',
+  duitkuReturnUrl: process.env.DUITKU_RETURN_URL || '',
+  frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  paymentEnabled: Boolean(process.env.DUITKU_MERCHANT_CODE && process.env.DUITKU_API_KEY),
+  workerSecret: process.env.WORKER_SECRET || 'dev-worker-secret-change-me',
+  workerHeartbeatTimeoutMs: int(process.env.WORKER_HEARTBEAT_TIMEOUT_MS, 30000),
+  workerSchedulerQueueMs: int(process.env.WORKER_SCHEDULER_QUEUE_MS, 5000),
+  smtpHost: process.env.SMTP_HOST || '',
+  smtpPort: int(process.env.SMTP_PORT, 587),
+  smtpSecure: bool(process.env.SMTP_SECURE, false),
+  smtpUser: process.env.SMTP_USER || '',
+  smtpPass: process.env.SMTP_PASS || '',
+  smtpFrom: process.env.SMTP_FROM || 'MineBotPanel <no-reply@minebotpanel.local>',
+  smtpDkimDomain: process.env.SMTP_DKIM_DOMAIN || '',
+  smtpDkimSelector: process.env.SMTP_DKIM_SELECTOR || '',
+  smtpDkimPrivateKey: process.env.SMTP_DKIM_PRIVATE_KEY || '',
+  mailUnsubscribeUrl: process.env.MAIL_UNSUBSCRIBE_URL || '',
+  otpExpiresMinutes: int(process.env.OTP_EXPIRES_MINUTES, 10),
+  appName: process.env.APP_NAME || 'MineBotPanel'
 };
 
 export type Env = typeof env;

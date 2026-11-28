@@ -16,9 +16,9 @@ export function formatDuration(ms: number): string {
   return `${pad(hours)}:${pad(minutes)}:${pad(seconds)}`;
 }
 
-export function formatDate(value: string): string {
+export function formatDate(value: string, language: 'id' | 'en' = 'id'): string {
   try {
-    return new Date(value).toLocaleString('id-ID', {
+    return new Date(value).toLocaleString(language === 'id' ? 'id-ID' : 'en-US', {
       dateStyle: 'medium',
       timeStyle: 'short'
     });
@@ -27,17 +27,17 @@ export function formatDate(value: string): string {
   }
 }
 
-export function statusLabel(status: BotStatus): string {
-  const labels: Record<BotStatus, string> = {
-    CREATED: 'Created',
-    STARTING: 'Starting',
-    ONLINE: 'Online',
-    STOPPING: 'Stopping',
-    STOPPED: 'Offline',
-    RESTARTING: 'Restarting',
-    ERROR: 'Error'
+export function statusLabel(status: BotStatus, language: 'id' | 'en' = 'id'): string {
+  const labels: Record<BotStatus, Record<'id' | 'en', string>> = {
+    CREATED: { id: 'Dibuat', en: 'Created' },
+    STARTING: { id: 'Memulai', en: 'Starting' },
+    ONLINE: { id: 'Online', en: 'Online' },
+    STOPPING: { id: 'Menghentikan', en: 'Stopping' },
+    STOPPED: { id: 'Offline', en: 'Offline' },
+    RESTARTING: { id: 'Memulai ulang', en: 'Restarting' },
+    ERROR: { id: 'Error', en: 'Error' }
   };
-  return labels[status] || status;
+  return labels[status]?.[language] || status;
 }
 
 export function statusTone(status: BotStatus): string {

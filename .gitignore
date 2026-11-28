@@ -6,5 +6,8 @@ dist/
 *.log
 backend/data/
 backend/runtime/
+backend/backend/runtime/
+worker/runtime/
 coverage/
 .DS_Store
+frontend/tsconfig.tsbuildinfo

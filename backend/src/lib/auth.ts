@@ -66,6 +66,7 @@ export async function requireAuth(req: AuthedRequest, _res: Response, next: Next
     const user = await store.findUserById(payload.sub);
     if (!user) throw unauthorized('User tidak ditemukan', 'INVALID_SESSION');
     if (!user.active) throw forbidden('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
+    if (!user.emailVerified) throw forbidden('Email belum diverifikasi', 'EMAIL_NOT_VERIFIED');
     req.user = publicUser(user);
     next();
   } catch (error) {
