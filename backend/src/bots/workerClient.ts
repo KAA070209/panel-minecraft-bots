@@ -40,7 +40,12 @@ async function workerFetch(worker: WorkerRecord, path: string, init?: RequestIni
         `Worker ${worker.id} menolak autentikasi (401). Pastikan WORKER_SECRET/BOT_SECRET di backend dan worker sama, lalu redeploy/restart worker.`
       );
     }
-    throw new Error(data.error || `Worker ${worker.id} merespons ${response.status}`);
+    if (response.status === 404) {
+      throw new Error(
+        `Worker ${worker.id} merespons 404 untuk ${path}. Pastikan worker.host mengarah ke service worker yang benar (bukan backend) dan worker sudah deploy versi terbaru.`
+      );
+    }
+    throw new Error(data.error || `Worker ${worker.id} merespons ${response.status} untuk ${path}`);
   }
   return data;
 }
