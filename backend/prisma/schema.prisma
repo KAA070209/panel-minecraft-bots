@@ -22,6 +22,7 @@ model User {
   notifications   Boolean                 @default(true) @map("notification_enabled")
   emailVerified   Boolean                 @default(false) @map("email_verified")
   emailVerifiedAt DateTime?               @map("email_verified_at")
+  sessionVersion  Int                     @default(0) @map("session_version")
   createdAt       DateTime                @default(now()) @map("created_at")
   updatedAt       DateTime                @updatedAt @map("updated_at")
   bots            Bot[]

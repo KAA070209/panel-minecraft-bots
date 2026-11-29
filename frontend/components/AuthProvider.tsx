@@ -63,6 +63,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     void refresh();
   }, [refresh]);
 
+  useEffect(() => {
+    // Back/forward dari cache browser (bfcache) atau pindah tab bisa membawa
+    // state lama. Cek ulang sesi agar dashboard tidak tampil setelah logout.
+    const revalidate = () => {
+      if (document.visibilityState !== 'visible') return;
+      setLoading(true);
+      void refresh();
+    };
+    const onPageShow = (event: PageTransitionEvent) => {
+      if (event.persisted) revalidate();
+    };
+    window.addEventListener('pageshow', onPageShow);
+    document.addEventListener('visibilitychange', revalidate);
+    return () => {
+      window.removeEventListener('pageshow', onPageShow);
+      document.removeEventListener('visibilitychange', revalidate);
+    };
+  }, [refresh]);
+
   const navigate = useCallback(
     (path: string) => {
       targetPath.current = path.split('?')[0] || '/';
@@ -122,7 +141,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const logout = useCallback(async () => {
-    await api('/api/auth/logout', { method: 'POST' }).catch(() => undefined);
+    // Jangan hapus state lokal jika request gagal: cookie bisa masih hidup.
+    await api('/api/auth/logout', { method: 'POST' });
     setUser(null);
   }, []);
 

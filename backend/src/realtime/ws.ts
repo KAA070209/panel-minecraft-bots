@@ -1,5 +1,5 @@
 import type { Server } from 'node:http';
-import { parseCookies, verifyToken } from '../lib/auth';
+import { isSessionValid, parseCookies, verifyToken } from '../lib/auth';
 import { env } from '../config/env';
 import { store } from '../db/store';
 import { WebSocket, WebSocketServer } from 'ws';
@@ -33,7 +33,7 @@ class RealtimeGateway {
       }
 
       void store.findUserById(payload.sub).then((user) => {
-        if (!user || !user.active) {
+        if (!user || !user.active || !isSessionValid(payload, user.sessionVersion)) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
           socket.destroy();
           return;
@@ -59,6 +59,13 @@ class RealtimeGateway {
     const message = JSON.stringify({ event, payload });
     for (const [ws, owner] of this.clients) {
       if (owner === userId && ws.readyState === WebSocket.OPEN) ws.send(message);
+    }
+  }
+
+  /** Putuskan WebSocket milik user yang sesinya baru saja dicabut. */
+  closeUser(userId: string): void {
+    for (const [ws, owner] of this.clients) {
+      if (owner === userId) ws.close(1000, 'SESSION_ENDED');
     }
   }
 

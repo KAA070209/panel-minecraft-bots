@@ -13,6 +13,7 @@ CREATE TABLE IF NOT EXISTS users (
   notification_enabled INTEGER NOT NULL DEFAULT 1,
   email_verified INTEGER NOT NULL DEFAULT 0,
   email_verified_at TEXT,
+  session_version INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   updated_at TEXT NOT NULL
 );

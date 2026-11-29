@@ -4,7 +4,8 @@ import { Router } from 'express';
 import type { BotManager } from '../bots/BotManager';
 import { env } from '../config/env';
 import { store } from '../db/store';
-import { clearAuthCookie, requireAuth, setAuthCookie, signToken } from '../lib/auth';
+import { clearAuthCookie, isSessionValid, requireAuth, setAuthCookie, signToken, tokenFromRequest, verifyToken } from '../lib/auth';
+import { realtime } from '../realtime/ws';
 import { asyncHandler, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
 import { parseBody } from '../lib/http';
 import { dispatchOtpEmail } from '../lib/mailer';
@@ -230,7 +231,7 @@ export function createAuthRoutes(manager: BotManager): Router {
         }
 
         const verifiedUser = await activateRegistration(pending);
-        const token = signToken(verifiedUser.id, verifiedUser.role);
+        const token = signToken(verifiedUser.id, verifiedUser.role, verifiedUser.sessionVersion);
         setAuthCookie(res, token);
         await store.addSystemLog('INFO', `User berhasil verifikasi email: ${verifiedUser.email}`, {
           userId: verifiedUser.id
@@ -270,7 +271,7 @@ export function createAuthRoutes(manager: BotManager): Router {
       });
       if (!verifiedUser) throw notFound('User tidak ditemukan');
 
-      const token = signToken(verifiedUser.id, verifiedUser.role);
+      const token = signToken(verifiedUser.id, verifiedUser.role, verifiedUser.sessionVersion);
       setAuthCookie(res, token);
       await store.addSystemLog('INFO', `User berhasil verifikasi email: ${verifiedUser.email}`, {
         userId: verifiedUser.id
@@ -451,16 +452,30 @@ export function createAuthRoutes(manager: BotManager): Router {
         throw forbidden('Email belum diverifikasi. Silakan masukkan kode OTP.', 'EMAIL_NOT_VERIFIED');
       }
       if (!user.active) throw badRequest('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
-      const token = signToken(user.id, user.role);
+      const token = signToken(user.id, user.role, user.sessionVersion);
       setAuthCookie(res, token);
       res.json({ user: publicUser(user), token });
     })
   );
 
-  router.post('/logout', (_req, res) => {
-    clearAuthCookie(res);
-    res.json({ ok: true });
-  });
+  router.post(
+    '/logout',
+    asyncHandler(async (req, res) => {
+      // Cookie dihapus di browser, tetapi JWT juga harus mati di server:
+      // tanpa ini token lama masih bisa dipakai lewat back button / Bearer.
+      const token = tokenFromRequest(req);
+      const payload = token ? verifyToken(token) : null;
+      if (payload?.sub) {
+        const user = await store.findUserById(payload.sub);
+        if (user && isSessionValid(payload, user.sessionVersion)) {
+          await store.invalidateUserSessions(user.id);
+          realtime.closeUser(user.id);
+        }
+      }
+      clearAuthCookie(res);
+      res.json({ ok: true });
+    })
+  );
 
   router.get('/me', requireAuth, (req: AuthedRequest, res) => {
     res.json({ user: req.user });

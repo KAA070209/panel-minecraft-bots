@@ -55,6 +55,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
+  const [logoutError, setLogoutError] = useState('');
 
   // Guard dilakukan di client karena cookie sesi httpOnly milik backend tidak
   // dikirim ke origin frontend saat keduanya beda domain (mis. dua service Railway).
@@ -85,8 +86,14 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   const doLogout = async () => {
     setLoggingOut(true);
-    await logout();
-    navigate('/login');
+    setLogoutError('');
+    try {
+      await logout();
+      navigate('/login');
+    } catch {
+      setLogoutError(language === 'id' ? 'Gagal keluar. Coba lagi.' : 'Could not sign out. Try again.');
+      setLoggingOut(false);
+    }
   };
 
   const sidebar = (
@@ -154,6 +161,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
               <LogOut className="h-3.5 w-3.5" /> {language === 'id' ? 'Keluar' : 'Log out'}
             </button>
           </div>
+          {logoutError ? <p className="mt-2 text-[11px] text-rose-300">{logoutError}</p> : null}
         </div>
       </div>
     </div>

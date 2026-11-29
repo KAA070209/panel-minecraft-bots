@@ -38,6 +38,8 @@ export interface UserRecord {
   notificationEnabled: boolean;
   emailVerified: boolean;
   emailVerifiedAt: string | null;
+  /** Naik setiap logout; JWT dengan versi lama otomatis ditolak. */
+  sessionVersion: number;
   createdAt: string;
   updatedAt: string;
 }

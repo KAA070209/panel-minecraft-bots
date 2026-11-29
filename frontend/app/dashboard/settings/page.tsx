@@ -61,7 +61,7 @@ export default function SettingsPage() {
     setError('');
     try {
       await apiFetch('/api/auth/account', { method: 'DELETE' });
-      await logout();
+      await logout().catch(() => undefined); // akun sudah terhapus, cookie tak lagi berguna
       router.replace('/login');
     } catch (err) {
       setError(err instanceof Error ? err.message : t('Gagal menghapus akun.', language));

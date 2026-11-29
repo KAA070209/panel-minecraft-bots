@@ -55,6 +55,14 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
       await pool.query('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
       await pool.query('UPDATE users SET plan_selected = 1');
     }
+    if (table.rowCount) {
+      const sessionColumn = await pool.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'session_version' LIMIT 1"
+      );
+      if (!sessionColumn.rowCount) {
+        await pool.query('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+      }
+    }
     console.log('PostgreSQL schema siap.');
   } finally {
     await pool.end();
@@ -88,6 +96,9 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   if (!userColumns.includes('plan_selected')) {
     db.exec('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
     db.exec('UPDATE users SET plan_selected = 1');
+  }
+  if (!userColumns.includes('session_version')) {
+    db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
   }
   db.close();
   console.log(`SQLite database siap: ${dbPath}`);

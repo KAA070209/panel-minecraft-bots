@@ -94,6 +94,7 @@ function mapUser(row: Row): UserRecord {
     notificationEnabled: bool(row.notification_enabled),
     emailVerified: bool(row.email_verified),
     emailVerifiedAt: row.email_verified_at ? str(row.email_verified_at) : null,
+    sessionVersion: num(row.session_version, 0),
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at)
   };
@@ -331,6 +332,31 @@ async function migrateEmailVerification(): Promise<void> {
   }
 }
 
+/**
+ * Versi sesi dipakai untuk membatalkan JWT lama saat logout. Token yang
+ * dibuat sebelum kolom ini ada dianggap versi 0 (masih berlaku sampai logout).
+ */
+async function migrateSessionVersion(): Promise<void> {
+  if (pool) {
+    const table = await pool.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users' LIMIT 1"
+    );
+    if (!table.rows.length) return;
+    const column = await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'session_version' LIMIT 1"
+    );
+    if (!column.rows.length) {
+      await pool.query('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+    }
+    return;
+  }
+  if (!sqlite) return;
+  const columns = sqlite.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'session_version')) {
+    sqlite.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
+  }
+}
+
 /** Tabel pendaftaran pending dipakai sebelum user dibuat setelah verifikasi OTP. */
 async function migratePendingRegistrations(): Promise<void> {
   const schema = `
@@ -506,6 +532,7 @@ export const store = {
     }
     await migratePlanSelection();
     await migrateEmailVerification();
+    await migrateSessionVersion();
     await migratePendingRegistrations();
     await migrateOrders();
     await migrateDuitkuPaymentFields();
@@ -589,9 +616,18 @@ export const store = {
       'active',
       'notification_enabled',
       'email_verified',
-      'email_verified_at'
+      'email_verified_at',
+      'session_version'
     ]);
     return this.findUserById(id);
+  },
+
+  /** Mematikan semua JWT yang dikeluarkan untuk user ini (logout/ganti password). */
+  async invalidateUserSessions(id: string): Promise<void> {
+    await exec('UPDATE users SET session_version = session_version + 1, updated_at = ? WHERE id = ?', [
+      new Date().toISOString(),
+      id
+    ]);
   },
 
   async deleteUser(id: string): Promise<void> {

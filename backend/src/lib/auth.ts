@@ -9,10 +9,19 @@ import type { AuthedRequest, PublicUser } from '../types';
 interface TokenPayload extends jwt.JwtPayload {
   sub: string;
   role: string;
+  /** Versi sesi user saat token dibuat; berubah setiap logout. */
+  sv?: number;
 }
 
-export function signToken(userId: string, role: string): string {
-  return jwt.sign({ sub: userId, role }, env.jwtSecret, { expiresIn: env.jwtExpiresIn } as jwt.SignOptions);
+export function signToken(userId: string, role: string, sessionVersion = 0): string {
+  return jwt.sign({ sub: userId, role, sv: sessionVersion }, env.jwtSecret, {
+    expiresIn: env.jwtExpiresIn
+  } as jwt.SignOptions);
+}
+
+/** Token lama (tanpa klaim sv) dianggap versi 0 untuk kompatibilitas. */
+export function isSessionValid(payload: TokenPayload, sessionVersion: number): boolean {
+  return Number(payload.sv ?? 0) === sessionVersion;
 }
 
 export function verifyToken(token: string): TokenPayload | null {
@@ -43,18 +52,26 @@ export function tokenFromRequest(req: Request): string | null {
   return null;
 }
 
-export function setAuthCookie(res: Response, token: string): void {
-  res.cookie(env.cookieName, token, {
+function authCookieOptions(): { httpOnly: boolean; sameSite: 'none' | 'lax'; secure: boolean; path: string } {
+  return {
     httpOnly: true,
     sameSite: env.nodeEnv === 'production' ? 'none' : 'lax',
     secure: env.nodeEnv === 'production',
-    maxAge: 7 * 24 * 60 * 60 * 1000,
     path: '/'
+  };
+}
+
+export function setAuthCookie(res: Response, token: string): void {
+  res.cookie(env.cookieName, token, {
+    ...authCookieOptions(),
+    maxAge: 7 * 24 * 60 * 60 * 1000
   });
 }
 
 export function clearAuthCookie(res: Response): void {
-  res.clearCookie(env.cookieName, { path: '/' });
+  // Atribut harus sama dengan cookie saat dibuat agar browser benar-benar
+  // menghapus cookie lintas origin (SameSite=None; Secure di production).
+  res.clearCookie(env.cookieName, authCookieOptions());
 }
 
 export async function requireAuth(req: AuthedRequest, _res: Response, next: NextFunction): Promise<void> {
@@ -65,6 +82,9 @@ export async function requireAuth(req: AuthedRequest, _res: Response, next: Next
     if (!payload?.sub) throw unauthorized('Session tidak valid', 'INVALID_SESSION');
     const user = await store.findUserById(payload.sub);
     if (!user) throw unauthorized('User tidak ditemukan', 'INVALID_SESSION');
+    if (!isSessionValid(payload, user.sessionVersion)) {
+      throw unauthorized('Sesi sudah berakhir. Silakan login lagi.', 'SESSION_ENDED');
+    }
     if (!user.active) throw forbidden('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
     if (!user.emailVerified) throw forbidden('Email belum diverifikasi', 'EMAIL_NOT_VERIFIED');
     req.user = publicUser(user);

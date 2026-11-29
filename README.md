@@ -19,7 +19,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 ## Fitur
 
 - Landing page lengkap dengan penjelasan fitur, cara kerja, harga, FAQ, dan CTA.
-- Autentikasi register/login/logout memakai JWT dalam cookie `httpOnly`.
+- Autentikasi register/login/logout memakai JWT dalam cookie `httpOnly`; logout mencabut token di server sehingga sesi lama tidak bisa dipakai lagi.
 - Pemilihan paket saat pertama kali login; kuota bot divalidasi backend saat create/start.
 - Dashboard terlindungi dengan statistik bot, uptime, dan aktivitas terbaru.
 - CRUD bot: buat, edit, hapus, dan lihat detail bot.
