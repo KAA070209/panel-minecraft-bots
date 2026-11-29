@@ -86,6 +86,7 @@ export default function BotConsolePage() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const bottomRef = useRef<HTMLDivElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
 
   const load = useCallback(async () => {
     try {
@@ -234,6 +235,7 @@ export default function BotConsolePage() {
           >
             <span className="font-mono text-sm text-brand-400">❯</span>
             <input
+              ref={inputRef}
               value={command}
               onChange={(event) => setCommand(event.target.value)}
               disabled={busy}
@@ -276,11 +278,8 @@ export default function BotConsolePage() {
                         .replace(/\[nama\]/g, botName)
                         .replace(/\s+/g, ' ')
                         .trim();
-                      if (/[<>]/.test(filled)) {
-                        setCommand(filled);
-                        return;
-                      }
-                      void send(filled);
+                      setCommand(filled);
+                      inputRef.current?.focus();
                     }}
                     className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.04] disabled:opacity-50"
                     title={`Isi perintah: ${item.cmd}`}
