@@ -128,7 +128,7 @@ export const botSchema = z.object({
     .trim()
     .regex(/^[A-Za-z0-9_]{3,16}$/, 'Username 3-16 karakter: huruf, angka, underscore')
     .optional(),
-  password: z.string().max(64).optional().nullable()
+  password: z.string().min(1, 'Password wajib diisi').max(64)
 });
 
 export const commandSchema = z.object({

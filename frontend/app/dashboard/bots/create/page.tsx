@@ -72,7 +72,7 @@ export default function CreateBotPage() {
         minecraftVersion,
         authMode,
         username: username || undefined,
-        password: password || undefined
+        password
       };
       const data = await apiFetch<{ bot: BotType }>('/api/bots', { method: 'POST', body });
       router.push(`/dashboard/bots/${data.bot.id}`);
@@ -153,8 +153,8 @@ export default function CreateBotPage() {
               </Field>
             </div>
 
-            <Field label={t('Password (opsional)', language)}>
-              <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} placeholder={t('Kosongkan jika tidak perlu', language)} />
+            <Field label="Password" hint={t('Wajib diisi untuk bot ini.', language)}>
+              <Input type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password bot" />
             </Field>
           </div>
 
