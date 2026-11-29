@@ -454,12 +454,15 @@ export function createAuthRoutes(manager: BotManager): Router {
         throw forbidden('Email belum diverifikasi. Silakan masukkan kode OTP.', 'EMAIL_NOT_VERIFIED');
       }
       if (!user.active) throw badRequest('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
-      if (!isIpAllowed(user.allowedIps, getClientIp(req))) {
+      const clientIp = getClientIp(req);
+      if (!isIpAllowed(user.allowedIps, clientIp)) {
         throw forbidden('Akses dari IP ini tidak diizinkan', 'IP_NOT_ALLOWED');
       }
-      const token = signToken(user.id, user.role, user.sessionVersion);
+      const updated = await store.updateUser(user.id, { lastIp: clientIp });
+      const activeUser = updated || user;
+      const token = signToken(activeUser.id, activeUser.role, activeUser.sessionVersion);
       setAuthCookie(res, token);
-      res.json({ user: publicUser(user), token });
+      res.json({ user: publicUser(activeUser), token });
     })
   );
 

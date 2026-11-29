@@ -61,10 +61,10 @@ export async function workerStopBot(worker: WorkerRecord, botId: string, reason?
   });
 }
 
-export async function workerRestartBot(worker: WorkerRecord, botId: string) {
+export async function workerRestartBot(worker: WorkerRecord, botId: string, payload: Record<string, unknown> = {}) {
   return workerFetch(worker, `/internal/bots/${encodeURIComponent(botId)}/restart`, {
     method: 'POST',
-    body: JSON.stringify({})
+    body: JSON.stringify(payload)
   });
 }
 

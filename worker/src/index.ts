@@ -75,7 +75,25 @@ app.post('/internal/bots/:id/stop', async (req, res) => {
 
 app.post('/internal/bots/:id/restart', async (req, res) => {
   try {
-    const result = await restartBot(req.params.id);
+    const body = req.body || {};
+    const proxy = body.proxy && body.proxy.enabled ? {
+      enabled: true,
+      type: body.proxy.type === 'socks4' ? 'socks4' : 'socks5',
+      host: String(body.proxy.host || ''),
+      port: Number(body.proxy.port),
+      username: body.proxy.username ? String(body.proxy.username) : null,
+      password: body.proxy.password ? String(body.proxy.password) : null
+    } as const : body.proxy === null ? null : undefined;
+    const updates = {
+      ...(body.host ? { host: String(body.host) } : {}),
+      ...(body.port ? { port: Number(body.port) } : {}),
+      ...(body.minecraftVersion !== undefined ? { minecraftVersion: body.minecraftVersion ?? null } : {}),
+      ...(body.authMode ? { authMode: body.authMode === 'microsoft' ? 'microsoft' as const : 'offline' as const } : {}),
+      ...(body.username ? { username: String(body.username) } : {}),
+      ...(body.password !== undefined ? { password: body.password ?? null } : {}),
+      ...(proxy !== undefined ? { proxy } : {})
+    };
+    const result = await restartBot(req.params.id, updates);
     res.json(result);
   } catch (error) {
     res.status(500).json({ ok: false, error: (error as Error).message });

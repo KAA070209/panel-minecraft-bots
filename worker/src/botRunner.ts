@@ -322,10 +322,10 @@ export async function stopBot(botId: string, reason = 'dimatikan') {
   return { ok: true, status: 'STOPPED' };
 }
 
-export async function restartBot(botId: string) {
+export async function restartBot(botId: string, updates?: Partial<BotConfig>) {
   const bot = running.get(botId);
   if (!bot) throw new Error('Bot tidak sedang berjalan di worker ini');
-  const cfg = bot.config;
+  const cfg = { ...bot.config, ...updates, botId: bot.config.botId, userId: bot.config.userId };
   await stopBot(botId, 'restart');
   return startBot(cfg);
 }

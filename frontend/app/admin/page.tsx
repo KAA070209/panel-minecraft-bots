@@ -301,6 +301,7 @@ export default function AdminPage() {
                       <div className="min-w-0">
                         <p className="truncate font-medium text-white">{user.name}</p>
                         <p className="truncate text-xs text-slate-500">{user.email}</p>
+                        <p className="truncate text-xs text-slate-600">IP: {user.lastIp || '-'}</p>
                       </div>
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -342,6 +343,7 @@ export default function AdminPage() {
                         <td className="px-5 py-4">
                           <p className="font-medium text-white">{user.name}</p>
                           <p className="text-xs text-slate-500">{user.email}</p>
+                          <p className="text-xs text-slate-600">IP: {user.lastIp || '-'}</p>
                         </td>
                         <td className="px-5 py-4">
                           <span

@@ -219,7 +219,27 @@ export class BotManager {
     const worker = bot.workerId ? await store.getWorker(bot.workerId) : null;
     if (worker && ['ONLINE', 'BUSY', 'DRAINING'].includes(worker.status)) {
       try {
-        await workerRestartBot(worker, botId);
+        const owner = await store.findUserById(bot.userId);
+        const proxy =
+          owner?.proxyEnabled && owner.proxyHost && owner.proxyPort
+            ? {
+                enabled: true,
+                type: owner.proxyType,
+                host: owner.proxyHost,
+                port: owner.proxyPort,
+                username: owner.proxyUsername || null,
+                password: decryptSecret(owner.proxyPasswordCipher)
+              }
+            : null;
+        await workerRestartBot(worker, botId, {
+          host: bot.host,
+          port: bot.port,
+          minecraftVersion: bot.minecraftVersion || null,
+          authMode: bot.authMode,
+          username: bot.username || sanitizeUsername(bot.name),
+          password: decryptSecret(bot.passwordCipher),
+          proxy
+        });
         await this.addLog(botId, 'INFO', `Perintah restart dikirim ke worker ${worker.name}.`);
         return await this.view(botId);
       } catch (error) {

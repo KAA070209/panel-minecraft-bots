@@ -42,6 +42,8 @@ export interface UserRecord {
   sessionVersion: number;
   /** Daftar IP/CIDR yang diizinkan. Kosong = semua IP diizinkan. */
   allowedIps: string[];
+  /** IP terakhir yang terdeteksi saat login/request terautentikasi. */
+  lastIp: string | null;
   proxyEnabled: boolean;
   proxyType: 'socks4' | 'socks5';
   proxyHost: string | null;
@@ -64,6 +66,7 @@ export interface PublicUser {
   notificationEnabled: boolean;
   emailVerified: boolean;
   allowedIps: string[];
+  lastIp: string | null;
   proxyEnabled: boolean;
   proxyType: 'socks4' | 'socks5';
   proxyHost: string | null;

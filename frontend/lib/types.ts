@@ -21,6 +21,7 @@ export interface User {
   notificationEnabled: boolean;
   emailVerified: boolean;
   allowedIps: string[];
+  lastIp: string | null;
   proxyEnabled: boolean;
   proxyType: 'socks4' | 'socks5';
   proxyHost: string | null;

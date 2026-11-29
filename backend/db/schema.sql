@@ -15,6 +15,7 @@ CREATE TABLE IF NOT EXISTS users (
   email_verified_at TEXT,
   session_version INTEGER NOT NULL DEFAULT 0,
   allowed_ips TEXT NOT NULL DEFAULT '[]',
+  last_ip TEXT,
   proxy_enabled INTEGER NOT NULL DEFAULT 0,
   proxy_type TEXT NOT NULL DEFAULT 'socks5',
   proxy_host TEXT,

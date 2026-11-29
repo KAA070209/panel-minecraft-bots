@@ -97,6 +97,7 @@ function mapUser(row: Row): UserRecord {
     emailVerifiedAt: row.email_verified_at ? str(row.email_verified_at) : null,
     sessionVersion: num(row.session_version, 0),
     allowedIps: json<string[]>(row.allowed_ips, []).filter((ip): ip is string => typeof ip === 'string'),
+    lastIp: row.last_ip ? str(row.last_ip) : null,
     proxyEnabled: bool(row.proxy_enabled),
     proxyType: str(row.proxy_type, 'socks5') === 'socks4' ? 'socks4' : 'socks5',
     proxyHost: row.proxy_host ? str(row.proxy_host) : null,
@@ -387,6 +388,28 @@ async function migrateAllowedIps(): Promise<void> {
   }
 }
 
+/** IP terakhir user yang terdeteksi (untuk admin). */
+async function migrateLastIp(): Promise<void> {
+  if (pool) {
+    const table = await pool.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users' LIMIT 1"
+    );
+    if (!table.rows.length) return;
+    const column = await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'last_ip' LIMIT 1"
+    );
+    if (!column.rows.length) {
+      await pool.query('ALTER TABLE users ADD COLUMN last_ip TEXT');
+    }
+    return;
+  }
+  if (!sqlite) return;
+  const columns = sqlite.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'last_ip')) {
+    sqlite.exec('ALTER TABLE users ADD COLUMN last_ip TEXT');
+  }
+}
+
 /** Proxy per user untuk koneksi bot ke server Minecraft. */
 async function migrateProxyConfig(): Promise<void> {
   const columns = [
@@ -596,6 +619,7 @@ export const store = {
     await migrateEmailVerification();
     await migrateSessionVersion();
     await migrateAllowedIps();
+    await migrateLastIp();
     await migrateProxyConfig();
     await migratePendingRegistrations();
     await migrateOrders();
@@ -718,6 +742,9 @@ export const store = {
     if (patch.proxyPasswordCipher !== undefined && patch.proxy_password_cipher === undefined) {
       patch.proxy_password_cipher = patch.proxyPasswordCipher;
     }
+    if (patch.lastIp !== undefined && patch.last_ip === undefined) {
+      patch.last_ip = patch.lastIp;
+    }
     await buildUpdate('users', id, patch, [
       'name',
       'email',
@@ -732,6 +759,7 @@ export const store = {
       'email_verified_at',
       'session_version',
       'allowed_ips',
+      'last_ip',
       'proxy_enabled',
       'proxy_type',
       'proxy_host',

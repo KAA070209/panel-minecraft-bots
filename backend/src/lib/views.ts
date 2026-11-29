@@ -13,6 +13,7 @@ export function publicUser(user: UserRecord): PublicUser {
     notificationEnabled: user.notificationEnabled,
     emailVerified: user.emailVerified,
     allowedIps: user.allowedIps,
+    lastIp: user.lastIp,
     proxyEnabled: user.proxyEnabled,
     proxyType: user.proxyType,
     proxyHost: user.proxyHost,

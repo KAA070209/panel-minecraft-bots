@@ -24,6 +24,7 @@ model User {
   emailVerifiedAt DateTime?               @map("email_verified_at")
   sessionVersion  Int                     @default(0) @map("session_version")
   allowedIps      String                  @default("[]") @map("allowed_ips")
+  lastIp          String?                 @map("last_ip")
   proxyEnabled    Boolean                 @default(false) @map("proxy_enabled")
   proxyType       String                  @default("socks5") @map("proxy_type")
   proxyHost       String?                 @map("proxy_host")
