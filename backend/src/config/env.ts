@@ -95,6 +95,12 @@ export const env = {
   mailUnsubscribeUrl: process.env.MAIL_UNSUBSCRIBE_URL || '',
   otpExpiresMinutes: int(process.env.OTP_EXPIRES_MINUTES, 10),
   otpLogOnSmtpError: bool(process.env.OTP_LOG_ON_SMTP_ERROR, false),
+  /** Permintaan persetujuan login dari IP baru kedaluwarsa setelah menit ini. */
+  loginApprovalExpiresMinutes: int(process.env.LOGIN_APPROVAL_EXPIRES_MINUTES, 10),
+  /** Jeda minimum sebelum notifikasi persetujuan yang sama dikirim ulang. */
+  loginApprovalResendCooldownSeconds: int(process.env.LOGIN_APPROVAL_RESEND_COOLDOWN_SECONDS, 60),
+  /** Batas permintaan persetujuan aktif per user (anti spam email). */
+  loginApprovalMaxPending: int(process.env.LOGIN_APPROVAL_MAX_PENDING, 5),
   appName: process.env.APP_NAME || 'MineBotPanel'
 };
 

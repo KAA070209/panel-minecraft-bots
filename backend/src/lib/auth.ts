@@ -4,6 +4,7 @@ import { env } from '../config/env';
 import { store } from '../db/store';
 import { forbidden, unauthorized } from './errors';
 import { getClientIp, isIpAllowed } from './ip';
+import { requestLoginApproval } from './loginApproval';
 import { publicUser } from './views';
 import type { AuthedRequest, PublicUser } from '../types';
 
@@ -88,8 +89,13 @@ export async function requireAuth(req: AuthedRequest, _res: Response, next: Next
     }
     if (!user.active) throw forbidden('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
     if (!user.emailVerified) throw forbidden('Email belum diverifikasi', 'EMAIL_NOT_VERIFIED');
-    if (!isIpAllowed(user.allowedIps, getClientIp(req))) {
-      throw forbidden('Akses dari IP ini tidak diizinkan', 'IP_NOT_ALLOWED');
+    const clientIp = getClientIp(req);
+    if (!isIpAllowed(user.allowedIps, clientIp)) {
+      // IP baru tidak langsung mem-blok akses. Kirim permintaan persetujuan
+      // (email + dashboard) dan tetap layani request ini.
+      void requestLoginApproval(user, clientIp, req.headers['user-agent'] || null, 'SESSION').catch(
+        (error: unknown) => console.error('[auth] gagal membuat permintaan persetujuan IP:', error)
+      );
     }
     req.user = publicUser(user);
     next();

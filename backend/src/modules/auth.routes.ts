@@ -10,10 +10,26 @@ import { realtime } from '../realtime/ws';
 import { asyncHandler, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
 import { getClientIp, isIpAllowed } from '../lib/ip';
 import { parseBody } from '../lib/http';
+import {
+  consumeApprovedLogin,
+  decideLoginApprovalById,
+  decideLoginApprovalByToken,
+  getLoginApprovalById,
+  getLoginApprovalByToken,
+  listPendingLoginApprovals,
+  loginApprovalView,
+  requestLoginApproval
+} from '../lib/loginApproval';
 import { dispatchOtpEmail } from '../lib/mailer';
+import { applyPlanToUser } from '../lib/planActivation';
+import { DEFAULT_PLAN } from '../lib/plans';
 import { publicUser } from '../lib/views';
 import {
   forgotPasswordSchema,
+  loginApprovalDecisionSchema,
+  loginApprovalIdParamSchema,
+  loginApprovalTokenSchema,
+  loginApprovalTokenViewSchema,
   loginSchema,
   passwordSchema,
   profileSchema,
@@ -23,7 +39,7 @@ import {
   verifyEmailSchema,
   verifyPasswordResetSchema
 } from '../lib/validation';
-import type { AuthedRequest, UserRecord } from '../types';
+import type { AuthedRequest, PublicUser, UserRecord } from '../types';
 
 const OTP_LENGTH = 6;
 const OTP_MAX_ATTEMPTS = 5;
@@ -112,6 +128,17 @@ function verifyPasswordResetToken(token: string): PasswordResetTokenPayload | nu
 
 function otpExpiresAt(): string {
   return new Date(Date.now() + env.otpExpiresMinutes * 60_000).toISOString();
+}
+
+/**
+ * Paket Free diaktifkan otomatis untuk user yang belum mengonfirmasi paket.
+ * Kolom `plan` sudah default 'free', tetapi `plan_selected` masih false: tanpa
+ * ini user terjebak di halaman pilih paket (kartu Free tampak aktif dan
+ * tombolnya disabled, sementara guard dashboard terus mengarahkan ke sana).
+ */
+async function ensureDefaultPlan(user: UserRecord): Promise<PublicUser> {
+  if (user.planSelected) return publicUser(user);
+  return (await applyPlanToUser(user, DEFAULT_PLAN, 'otomatis saat login')) ?? publicUser(user);
 }
 
 /** OTP untuk user yang sudah ada (reset password / user lama belum verifikasi). */
@@ -233,12 +260,13 @@ export function createAuthRoutes(manager: BotManager): Router {
         }
 
         const verifiedUser = await activateRegistration(pending);
+        const activeUser = await ensureDefaultPlan(verifiedUser);
         const token = signToken(verifiedUser.id, verifiedUser.role, verifiedUser.sessionVersion);
         setAuthCookie(res, token);
         await store.addSystemLog('INFO', `User berhasil verifikasi email: ${verifiedUser.email}`, {
           userId: verifiedUser.id
         });
-        return res.json({ user: publicUser(verifiedUser), token, verified: true });
+        return res.json({ user: activeUser, token, verified: true });
       }
 
       // Kompatibilitas dengan user lama yang dibuat sebelum alur pending.
@@ -273,13 +301,14 @@ export function createAuthRoutes(manager: BotManager): Router {
       });
       if (!verifiedUser) throw notFound('User tidak ditemukan');
 
+      const activeUser = await ensureDefaultPlan(verifiedUser);
       const token = signToken(verifiedUser.id, verifiedUser.role, verifiedUser.sessionVersion);
       setAuthCookie(res, token);
       await store.addSystemLog('INFO', `User berhasil verifikasi email: ${verifiedUser.email}`, {
         userId: verifiedUser.id
       });
 
-      res.json({ user: publicUser(verifiedUser), token, verified: true });
+      res.json({ user: activeUser, token, verified: true });
     })
   );
 
@@ -454,17 +483,82 @@ export function createAuthRoutes(manager: BotManager): Router {
         throw forbidden('Email belum diverifikasi. Silakan masukkan kode OTP.', 'EMAIL_NOT_VERIFIED');
       }
       if (!user.active) throw badRequest('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
+
       const clientIp = getClientIp(req);
-      if (!isIpAllowed(user.allowedIps, clientIp)) {
-        throw forbidden('Akses dari IP ini tidak diizinkan', 'IP_NOT_ALLOWED');
+      let approvedWithTicket = false;
+      if (input.approvalId) {
+        // Tiket dari email/dashboard hanya bisa dipakai sekali dan harus
+        // cocok dengan akun serta IP yang meminta persetujuan.
+        await consumeApprovedLogin({ approvalId: input.approvalId, userId: user.id, ip: clientIp });
+        approvedWithTicket = true;
       }
+      if (!approvedWithTicket && !isIpAllowed(user.allowedIps, clientIp)) {
+        const approval = await requestLoginApproval(user, clientIp, req.headers['user-agent'] || null, 'LOGIN');
+        if (approval) {
+          return res.status(202).json({
+            status: 'APPROVAL_REQUIRED',
+            approval: loginApprovalView(approval),
+            message: 'Login dari IP baru menunggu persetujuan pemilik akun. Cek email atau dashboard Anda.'
+          });
+        }
+      }
+
       await store.updateUser(user.id, { lastIp: clientIp });
       await store.assignProxyFromPool(user.id);
       const activeUser = await store.findUserById(user.id);
       if (!activeUser) throw unauthorized('Email atau password salah', 'INVALID_CREDENTIALS');
+      const userWithPlan = await ensureDefaultPlan(activeUser);
       const token = signToken(activeUser.id, activeUser.role, activeUser.sessionVersion);
       setAuthCookie(res, token);
-      res.json({ user: publicUser(activeUser), token });
+      res.json({ user: userWithPlan, token });
+    })
+  );
+
+  // ---- persetujuan login dari IP baru ------------------------------------
+  // Endpoint publik memakai token rahasia dari email; endpoint dashboard
+  // memakai sesi login + id permintaan (bukan token).
+
+  router.get(
+    '/login-approval/token/view',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(loginApprovalTokenViewSchema, req.query);
+      res.json({ approval: await getLoginApprovalByToken(input.token) });
+    })
+  );
+
+  router.post(
+    '/login-approval/token/decision',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(loginApprovalTokenSchema, req.body);
+      const approval = await decideLoginApprovalByToken(input.token, input.action);
+      res.json({ ok: true, approval });
+    })
+  );
+
+  router.get(
+    '/login-approval/:id',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(loginApprovalIdParamSchema, req.params);
+      res.json({ approval: await getLoginApprovalById(input.id) });
+    })
+  );
+
+  router.get(
+    '/login-approvals',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      res.json({ approvals: await listPendingLoginApprovals(req.user!.id) });
+    })
+  );
+
+  router.post(
+    '/login-approvals/:id/decision',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const params = parseBody(loginApprovalIdParamSchema, req.params);
+      const input = parseBody(loginApprovalDecisionSchema, req.body);
+      const approval = await decideLoginApprovalById(params.id, req.user!.id, input.action);
+      res.json({ ok: true, approval });
     })
   );
 
@@ -491,9 +585,17 @@ export function createAuthRoutes(manager: BotManager): Router {
     res.json({ ip: getClientIp(req) });
   });
 
-  router.get('/me', requireAuth, (req: AuthedRequest, res) => {
-    res.json({ user: req.user });
-  });
+  router.get(
+    '/me',
+    requireAuth,
+    asyncHandler(async (req: AuthedRequest, res) => {
+      // Sesi lama yang dibuat sebelum fitur paket tetap mendapat Free otomatis,
+      // tanpa perlu user membuka halaman pilih paket dan menekan tombol.
+      const user = await store.findUserById(req.user!.id);
+      if (!user) throw unauthorized('Sesi tidak valid', 'INVALID_SESSION');
+      res.json({ user: await ensureDefaultPlan(user) });
+    })
+  );
 
   router.patch(
     '/profile',

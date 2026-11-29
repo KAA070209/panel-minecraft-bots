@@ -15,11 +15,32 @@ export interface RegisterResult {
   emailDelivery?: 'queued' | 'sent';
 }
 
+export interface LoginApprovalRequired {
+  status: 'APPROVAL_REQUIRED';
+  approval: {
+    id: string;
+    ip: string;
+    userAgent: string | null;
+    reason: 'LOGIN' | 'SESSION';
+    status: string;
+    expiresAt: string;
+    createdAt: string;
+    resolvedAt: string | null;
+  };
+  message: string;
+}
+
+export type LoginResult = { user: User } | LoginApprovalRequired;
+
+export function isApprovalRequired(result: LoginResult): result is LoginApprovalRequired {
+  return (result as LoginApprovalRequired).status === 'APPROVAL_REQUIRED';
+}
+
 interface AuthContextValue {
   user: User | null;
   loading: boolean;
   refresh: () => Promise<User | null>;
-  login: (email: string, password: string) => Promise<User>;
+  login: (email: string, password: string, approvalId?: string) => Promise<LoginResult>;
   register: (input: { name: string; email: string; password: string; confirmPassword: string }) => Promise<RegisterResult>;
   verifyEmail: (input: { email: string; code: string }) => Promise<User>;
   resendVerification: (email: string) => Promise<{ ok: boolean; expiresInMinutes?: number; alreadyVerified?: boolean }>;
@@ -110,13 +131,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     return () => window.clearTimeout(id);
   }, [redirecting]);
 
-  const login = useCallback(async (email: string, password: string) => {
-    const data = await api<{ user: User }>('/api/auth/login', {
+  const login = useCallback(async (email: string, password: string, approvalId?: string) => {
+    const data = await api<{ user: User } | LoginApprovalRequired>('/api/auth/login', {
       method: 'POST',
-      body: { email, password }
+      body: approvalId ? { email, password, approvalId } : { email, password }
     });
+    if (isApprovalRequired(data)) return data;
     setUser(data.user);
-    return data.user;
+    return { user: data.user };
   }, []);
 
   const register = useCallback(

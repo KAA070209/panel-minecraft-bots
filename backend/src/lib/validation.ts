@@ -42,7 +42,26 @@ export const registerSchema = z
 
 export const loginSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email tidak valid'),
-  password: z.string().min(1, 'Password wajib diisi')
+  password: z.string().min(1, 'Password wajib diisi'),
+  /** Tiket sekali pakai setelah user menyetujui login dari IP baru. */
+  approvalId: z.string().trim().min(1).max(64).optional()
+});
+
+export const loginApprovalDecisionSchema = z.object({
+  action: z.enum(['APPROVE', 'DENY'])
+});
+
+export const loginApprovalTokenSchema = z.object({
+  token: z.string().trim().min(20).max(512),
+  action: z.enum(['APPROVE', 'DENY'])
+});
+
+export const loginApprovalTokenViewSchema = z.object({
+  token: z.string().trim().min(20).max(512)
+});
+
+export const loginApprovalIdParamSchema = z.object({
+  id: z.string().trim().min(1).max(64)
 });
 
 export const verifyEmailSchema = z.object({

@@ -151,6 +151,30 @@ CREATE TABLE IF NOT EXISTS pending_registrations (
 
 CREATE INDEX IF NOT EXISTS idx_pending_registrations_email ON pending_registrations(email);
 
+-- Persetujuan login dari IP/perangkat baru. Token disimpan terenkripsi untuk
+-- bisa dikirim ulang; hash-nya dipakai untuk mencocokkan tautan email.
+CREATE TABLE IF NOT EXISTS login_approvals (
+  id TEXT PRIMARY KEY,
+  user_id TEXT NOT NULL,
+  ip TEXT NOT NULL,
+  user_agent TEXT,
+  reason TEXT NOT NULL DEFAULT 'LOGIN',
+  token_hash TEXT NOT NULL,
+  token_cipher TEXT,
+  status TEXT NOT NULL DEFAULT 'PENDING',
+  resolved_at TEXT,
+  resolved_by TEXT,
+  expires_at TEXT NOT NULL,
+  notified_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_login_approvals_user ON login_approvals(user_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_login_approvals_status ON login_approvals(status, expires_at);
+CREATE INDEX IF NOT EXISTS idx_login_approvals_token ON login_approvals(token_hash);
+
 CREATE TABLE IF NOT EXISTS proxy_pool (
   id TEXT PRIMARY KEY,
   type TEXT NOT NULL DEFAULT 'socks5',

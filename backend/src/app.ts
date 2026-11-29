@@ -64,6 +64,17 @@ export function createApp(manager: BotManager): express.Express {
   app.use('/api/auth/verify-password-reset-otp', authLimiter);
   app.use('/api/auth/reset-password', authLimiter);
 
+  // Halaman login melakukan polling status persetujuan beberapa detik sekali.
+  const approvalLimiter = rateLimit({
+    windowMs: 60 * 1000,
+    limit: 90,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    message: { error: 'Terlalu banyak permintaan persetujuan, coba lagi nanti.' }
+  });
+  app.use('/api/auth/login-approval', approvalLimiter);
+  app.use('/api/auth/login-approvals', approvalLimiter);
+
   app.use('/api/auth', createAuthRoutes(manager));
   app.use('/api/plans', createPlanRoutes());
   app.use('/api/payments', createPaymentRoutes());

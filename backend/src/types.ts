@@ -78,6 +78,38 @@ export interface PublicUser {
 
 export type OtpPurpose = 'EMAIL_VERIFICATION' | 'PASSWORD_RESET';
 
+export type LoginApprovalStatus = 'PENDING' | 'APPROVED' | 'DENIED' | 'EXPIRED' | 'CONSUMED';
+export type LoginApprovalReason = 'LOGIN' | 'SESSION';
+
+export interface LoginApprovalRecord {
+  id: string;
+  userId: string;
+  ip: string;
+  userAgent: string | null;
+  reason: LoginApprovalReason;
+  tokenHash: string;
+  tokenCipher: string | null;
+  status: LoginApprovalStatus;
+  resolvedAt: string | null;
+  resolvedBy: 'EMAIL' | 'DASHBOARD' | null;
+  expiresAt: string;
+  notifiedAt: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+/** Versi aman untuk dikirim ke browser / WebSocket (tanpa token rahasia). */
+export interface LoginApprovalView {
+  id: string;
+  ip: string;
+  userAgent: string | null;
+  reason: LoginApprovalReason;
+  status: LoginApprovalStatus;
+  expiresAt: string;
+  createdAt: string;
+  resolvedAt: string | null;
+}
+
 export interface EmailVerificationOtpRecord {
   id: string;
   userId: string;

@@ -3,6 +3,7 @@ import { isSessionValid, parseCookies, verifyToken } from '../lib/auth';
 import { env } from '../config/env';
 import { store } from '../db/store';
 import { getClientIp, isIpAllowed } from '../lib/ip';
+import { requestLoginApproval } from '../lib/loginApproval';
 import { WebSocket, WebSocketServer } from 'ws';
 
 class RealtimeGateway {
@@ -39,10 +40,11 @@ class RealtimeGateway {
           socket.destroy();
           return;
         }
-        if (!isIpAllowed(user.allowedIps, getClientIp(request))) {
-          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
-          socket.destroy();
-          return;
+        const clientIp = getClientIp(request);
+        if (!isIpAllowed(user.allowedIps, clientIp)) {
+          void requestLoginApproval(user, clientIp, request.headers['user-agent'] || null, 'SESSION').catch(
+            (error: unknown) => console.error('[ws] gagal membuat permintaan persetujuan IP:', error)
+          );
         }
         this.wss.handleUpgrade(request, socket, head, (ws) => {
           this.clients.set(ws, user.id);

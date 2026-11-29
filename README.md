@@ -115,7 +115,7 @@ Akun USER/demo hanya dibuat jika Anda menjalankan `npm run seed` atau `SEED_DEMO
 
 ## Paket & kuota bot
 
-User baru diarahkan ke halaman `/dashboard/plans` setelah register/login untuk memilih paket. Sebelum paket dipilih, pembuatan dan menyalakan bot ditolak backend dengan kode `PLAN_REQUIRED`.
+Paket `free` diaktifkan otomatis saat login/verifikasi email (atau saat sesi lama dimuat ulang), sehingga user langsung masuk dashboard tanpa perlu mengonfirmasi paket. Halaman `/dashboard/plans` tetap tersedia untuk upgrade ke paket berbayar. Pembuatan dan menyalakan bot ditolak dengan kode `PLAN_REQUIRED` hanya bila paket benar-benar belum terpilih (mis. data lama yang belum tersinkron).
 
 | Paket | Kuota bot | Harga |
 | --- | --- | --- |
@@ -196,6 +196,9 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `MAIL_UNSUBSCRIBE_URL` | kosong | URL `List-Unsubscribe` untuk email otomatis (opsional) |
 | `OTP_EXPIRES_MINUTES` | `10` | Masa berlaku kode OTP |
 | `OTP_LOG_ON_SMTP_ERROR` | `false` | Darurat: cetak OTP ke log backend saat SMTP gagal; jangan dipakai di produksi normal |
+| `LOGIN_APPROVAL_EXPIRES_MINUTES` | `10` | Masa berlaku permintaan persetujuan login dari IP baru |
+| `LOGIN_APPROVAL_RESEND_COOLDOWN_SECONDS` | `60` | Jeda minimum pengiriman ulang notifikasi persetujuan yang sama |
+| `LOGIN_APPROVAL_MAX_PENDING` | `5` | Maksimal permintaan persetujuan aktif per user |
 | `APP_NAME` | `MineBotPanel` | Nama aplikasi pada subjek email OTP |
 
 ### Agar email OTP masuk inbox (bukan spam)
@@ -244,12 +247,37 @@ Pendaftaran wajib melalui dua langkah: `POST /auth/register` menyimpan data pend
 | POST | `/auth/forgot-password` | Kirim kode OTP reset kata sandi |
 | POST | `/auth/verify-password-reset-otp` | Verifikasi OTP dan hasilkan token reset sekali pakai |
 | POST | `/auth/reset-password` | Simpan kata sandi baru memakai token reset (bukan OTP langsung) |
-| POST | `/auth/login` | Masuk |
+| POST | `/auth/login` | Masuk (IP baru → `202 APPROVAL_REQUIRED`, bukan 403) |
+| GET | `/auth/login-approval/:id` | Cek status permintaan persetujuan (dipakai halaman login saat polling) |
+| GET | `/auth/login-approval/token/view?token=...` | Lihat detail permintaan lewat token dari email |
+| POST | `/auth/login-approval/token/decision` | Setujui/tolak lewat token email (`{ token, action }`) |
+| GET | `/auth/login-approvals` | Daftar permintaan menunggu (butuh session) |
+| POST | `/auth/login-approvals/:id/decision` | Setujui/tolak dari dashboard (`{ action }`) |
 | POST | `/auth/logout` | Keluar |
 | GET | `/auth/me` | Data user aktif |
 | PATCH | `/auth/profile` | Ubah nama/email/preferensi notifikasi |
 | POST | `/auth/password` | Ubah password |
 | DELETE | `/auth/account` | Hapus akun beserta bot |
+
+### Persetujuan IP baru (menggantikan blokir IP)
+
+Jika `allowed_ips` user tidak kosong dan permintaan datang dari IP/CIDR lain,
+akses **tidak langsung ditolak**. Sistem membuat permintaan persetujuan:
+
+1. Notifikasi dikirim ke email (link Setujui/Tolak, jadi sampai di HP/laptop)
+   dan ke WebSocket `/ws` (toast di dashboard yang sedang terbuka).
+2. Halaman login menampilkan status "menunggu persetujuan" dan melakukan
+   polling `GET /auth/login-approval/:id`. Sesi **belum** dibuat sebelum
+   persetujuan diberikan.
+3. Setelah disetujui, IP otomatis ditambahkan ke `allowed_ips` secara permanen.
+   Halaman login memakai `approvalId` sekali pakai lewat `POST /auth/login` untuk
+   menyelesaikan login. Jika ditolak, semua sesi user dicabut.
+4. Permintaan kedaluwarsa setelah `LOGIN_APPROVAL_EXPIRES_MINUTES` menit.
+   Notifikasi di-throttle per IP (`LOGIN_APPROVAL_RESEND_COOLDOWN_SECONDS`).
+
+Aturan yang sama dipakai saat JWT valid dipakai dari IP baru: request tetap
+dilayani, tetapi owner mendapat notifikasi persetujuan (event WebSocket
+`login:approval` / `login:approval:resolved`).
 
 ### Paket
 

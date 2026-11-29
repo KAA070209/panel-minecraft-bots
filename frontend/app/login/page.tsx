@@ -1,11 +1,11 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ArrowRight, AtSign, Box, Lock, Mail, ShieldCheck } from 'lucide-react';
-import { useAuth } from '@/components/AuthProvider';
+import { ArrowRight, AtSign, Box, Clock3, Lock, Mail, ShieldCheck } from 'lucide-react';
+import { isApprovalRequired, useAuth, type LoginApprovalRequired } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
-import { ApiError } from '@/lib/api';
+import { api, ApiError } from '@/lib/api';
 import {
   AuthCheckbox,
   AuthDivider,
@@ -34,6 +34,10 @@ export default function LoginPage() {
   const [needsVerification, setNeedsVerification] = useState(false);
   const [otp, setOtp] = useState('');
   const [resending, setResending] = useState(false);
+  const [approval, setApproval] = useState<LoginApprovalRequired['approval'] | null>(null);
+  const credentials = useRef({ email, password });
+  credentials.current = { email, password };
+  const polling = useRef(false);
 
   const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
   const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/dashboard';
@@ -49,9 +53,15 @@ export default function LoginPage() {
     setSubmitting(true);
     let success = false;
     try {
-      const loggedIn = await login(email, password);
+      const result = await login(email, password);
+      if (isApprovalRequired(result)) {
+        success = true;
+        setApproval(result.approval);
+        setNotice(result.message);
+        return;
+      }
       success = true;
-      navigate(afterAuthPath(loggedIn, safeNext));
+      navigate(afterAuthPath(result.user, safeNext));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);
@@ -68,6 +78,50 @@ export default function LoginPage() {
       if (!success) setSubmitting(false);
     }
   };
+
+  // Polling ringan sampai pemilik akun menekan Setujui/Tolak (email atau dashboard).
+  const checkApproval = async () => {
+    if (!approval || polling.current) return;
+    polling.current = true;
+    try {
+      const data = await api<{ approval: { status: string } }>(
+        `/api/auth/login-approval/${encodeURIComponent(approval.id)}`
+      );
+      const status = data.approval.status;
+      if (status === 'APPROVED' || status === 'CONSUMED') {
+        const saved = credentials.current;
+        const result = await login(saved.email, saved.password, approval.id);
+        if (!isApprovalRequired(result)) navigate(afterAuthPath(result.user, safeNext));
+        return;
+      }
+      if (status === 'DENIED') {
+        setError(language === 'id'
+          ? 'Akses ditolak oleh pemilik akun. Semua sesi telah dicabut.'
+          : 'Access was denied by the account owner. All sessions have been revoked.');
+        setApproval(null);
+        setSubmitting(false);
+        return;
+      }
+      if (status === 'EXPIRED') {
+        setError(language === 'id'
+          ? 'Permintaan persetujuan kedaluwarsa. Silakan coba login lagi.'
+          : 'The approval request expired. Please try signing in again.');
+        setApproval(null);
+        setSubmitting(false);
+      }
+    } catch {
+      // Gangguan jaringan: lanjut polling sampai status berubah.
+    } finally {
+      polling.current = false;
+    }
+  };
+
+  useEffect(() => {
+    if (!approval) return;
+    void checkApproval();
+    const timer = window.setInterval(() => void checkApproval(), 3000);
+    return () => window.clearInterval(timer);
+  }, [approval]);
 
   const submitVerify = async (event: React.FormEvent) => {
     event.preventDefault();
@@ -137,7 +191,60 @@ export default function LoginPage() {
 
       <AuthDivider>{language === 'id' ? 'Atau masuk dengan kredensial' : 'Or sign in with credentials'}</AuthDivider>
 
-      {needsVerification ? (
+      {approval ? (
+        <div className="space-y-4 rounded-2xl border border-brand-400/20 bg-brand-500/[0.06] p-5">
+          {error ? <AuthNotice>{error}</AuthNotice> : null}
+          {notice ? <AuthNotice tone="info">{notice}</AuthNotice> : null}
+
+          <div className="flex items-center gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300">
+              <ShieldCheck className="h-5 w-5" />
+            </span>
+            <div>
+              <p className="text-sm font-semibold text-white">
+                {language === 'id' ? 'Menunggu persetujuan pemilik akun' : 'Waiting for account owner approval'}
+              </p>
+              <p className="text-xs text-slate-400">
+                {language === 'id'
+                  ? 'Login dari IP ini tidak diblokir. Setujui lewat email atau dashboard di perangkat lain.'
+                  : 'This IP is not blocked. Approve it from your email or another logged-in device.'}
+              </p>
+            </div>
+          </div>
+
+          <div className="rounded-xl border border-white/[0.08] bg-white/[0.03] p-3 text-xs text-slate-300">
+            <p className="flex items-center gap-2">
+              <AtSign className="h-3.5 w-3.5 text-brand-300" />
+              IP: <span className="font-mono font-semibold text-white">{approval.ip}</span>
+            </p>
+            <p className="mt-2 flex items-center gap-2 text-slate-400">
+              <Clock3 className="h-3.5 w-3.5" />
+              {language === 'id' ? 'Berlaku sampai' : 'Valid until'}{' '}
+              {new Date(approval.expiresAt).toLocaleTimeString()}
+            </p>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => void checkApproval()}
+            className="w-full rounded-xl border border-white/10 bg-white/[0.03] py-2.5 text-xs font-semibold text-slate-200 transition hover:border-brand-400/30 hover:text-white"
+          >
+            {language === 'id' ? 'Cek status sekarang' : 'Check status now'}
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setApproval(null);
+              setError('');
+              setNotice('');
+              setSubmitting(false);
+            }}
+            className="w-full text-center text-xs text-slate-400 transition hover:text-slate-200"
+          >
+            {language === 'id' ? 'Kembali ke login' : 'Back to login'}
+          </button>
+        </div>
+      ) : needsVerification ? (
         <form onSubmit={(event) => void submitVerify(event)} className="space-y-4">
           {error ? <AuthNotice>{error}</AuthNotice> : null}
           {notice ? <AuthNotice tone="info">{notice}</AuthNotice> : null}

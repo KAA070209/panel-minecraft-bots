@@ -16,6 +16,8 @@ import type {
   BotStatusDetail,
   DashboardStats,
   EmailVerificationOtpRecord,
+  LoginApprovalRecord,
+  LoginApprovalStatus,
   OrderRecord,
   OrderStatus,
   PendingRegistrationRecord,
@@ -134,6 +136,32 @@ function mapPendingRegistration(row: Row): PendingRegistrationRecord {
     codeHash: str(row.code_hash),
     expiresAt: str(row.expires_at),
     attempts: num(row.attempts),
+    createdAt: str(row.created_at),
+    updatedAt: str(row.updated_at)
+  };
+}
+
+function mapLoginApproval(row: Row): LoginApprovalRecord {
+  const status = str(row.status, 'PENDING');
+  const normalizedStatus: LoginApprovalStatus =
+    status === 'APPROVED' || status === 'DENIED' || status === 'EXPIRED' || status === 'CONSUMED'
+      ? status
+      : 'PENDING';
+  const reason = str(row.reason, 'LOGIN') === 'SESSION' ? 'SESSION' : 'LOGIN';
+  const resolvedBy = str(row.resolved_by);
+  return {
+    id: str(row.id),
+    userId: str(row.user_id),
+    ip: str(row.ip),
+    userAgent: row.user_agent ? str(row.user_agent) : null,
+    reason,
+    tokenHash: str(row.token_hash),
+    tokenCipher: row.token_cipher ? str(row.token_cipher) : null,
+    status: normalizedStatus,
+    resolvedAt: row.resolved_at ? str(row.resolved_at) : null,
+    resolvedBy: resolvedBy === 'EMAIL' || resolvedBy === 'DASHBOARD' ? resolvedBy : null,
+    expiresAt: str(row.expires_at),
+    notifiedAt: str(row.notified_at, str(row.created_at)),
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at)
   };
@@ -485,6 +513,42 @@ async function migratePendingRegistrations(): Promise<void> {
   sqlite.exec(`${schema}; ${emailIndex}`);
 }
 
+/** Permintaan persetujuan login dari IP baru (menggantikan blokir IP). */
+async function migrateLoginApprovals(): Promise<void> {
+  const schema = `
+    CREATE TABLE IF NOT EXISTS login_approvals (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      ip TEXT NOT NULL,
+      user_agent TEXT,
+      reason TEXT NOT NULL DEFAULT 'LOGIN',
+      token_hash TEXT NOT NULL,
+      token_cipher TEXT,
+      status TEXT NOT NULL DEFAULT 'PENDING',
+      resolved_at TEXT,
+      resolved_by TEXT,
+      expires_at TEXT NOT NULL,
+      notified_at TEXT NOT NULL,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    )
+  `;
+  const indexes = [
+    'CREATE INDEX IF NOT EXISTS idx_login_approvals_user ON login_approvals(user_id, created_at)',
+    'CREATE INDEX IF NOT EXISTS idx_login_approvals_status ON login_approvals(status, expires_at)',
+    'CREATE INDEX IF NOT EXISTS idx_login_approvals_token ON login_approvals(token_hash)'
+  ];
+
+  if (pool) {
+    await pool.query(schema);
+    for (const index of indexes) await pool.query(index);
+    return;
+  }
+  if (!sqlite) return;
+  sqlite.exec(`${schema}; ${indexes.join('; ')}`);
+}
+
 /**
  * Tabel orders dipakai untuk antrian / riwayat pembayaran paket sebelum
  * paket dipilih. Tabel baru (CREATE TABLE IF NOT EXISTS) aman dijalankan ulang.
@@ -668,6 +732,7 @@ export const store = {
     await migrateLastIp();
     await migrateProxyConfig();
     await migratePendingRegistrations();
+    await migrateLoginApprovals();
     await migrateOrders();
     await migrateDuitkuPaymentFields();
     await migrateWorkers();
@@ -831,6 +896,7 @@ export const store = {
     await exec('DELETE FROM servers WHERE user_id = ?', [id]);
     await exec('DELETE FROM workers WHERE user_id = ?', [id]);
     await exec('DELETE FROM email_verification_otps WHERE user_id = ?', [id]);
+    await exec('DELETE FROM login_approvals WHERE user_id = ?', [id]);
     await exec('DELETE FROM users WHERE id = ?', [id]);
   },
 
@@ -923,6 +989,84 @@ export const store = {
 
   async deletePendingRegistrationByEmail(email: string): Promise<void> {
     await exec('DELETE FROM pending_registrations WHERE lower(email) = lower(?)', [email]);
+  },
+
+  // ---- login approvals ---------------------------------------------------
+  async createLoginApproval(input: {
+    userId: string;
+    ip: string;
+    userAgent: string | null;
+    reason: 'LOGIN' | 'SESSION';
+    tokenHash: string;
+    tokenCipher: string | null;
+    expiresAt: string;
+    notifiedAt: string;
+  }): Promise<LoginApprovalRecord> {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await exec(
+      `INSERT INTO login_approvals (
+         id, user_id, ip, user_agent, reason, token_hash, token_cipher, status,
+         resolved_at, resolved_by, expires_at, notified_at, created_at, updated_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, 'PENDING', NULL, NULL, ?, ?, ?, ?)`,
+      [
+        id,
+        input.userId,
+        input.ip,
+        input.userAgent,
+        input.reason,
+        input.tokenHash,
+        input.tokenCipher,
+        input.expiresAt,
+        input.notifiedAt,
+        now,
+        now
+      ]
+    );
+    return (await this.findLoginApprovalById(id))!;
+  },
+
+  async findLoginApprovalById(id: string): Promise<LoginApprovalRecord | null> {
+    const rows = await query('SELECT * FROM login_approvals WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? mapLoginApproval(rows[0]) : null;
+  },
+
+  async findLoginApprovalByTokenHash(tokenHash: string): Promise<LoginApprovalRecord | null> {
+    const rows = await query('SELECT * FROM login_approvals WHERE token_hash = ? LIMIT 1', [tokenHash]);
+    return rows[0] ? mapLoginApproval(rows[0]) : null;
+  },
+
+  /** Permintaan yang masih bisa diproses (belum expired / belum diputuskan). */
+  async listActiveLoginApprovals(userId: string): Promise<LoginApprovalRecord[]> {
+    const rows = await query(
+      `SELECT * FROM login_approvals
+       WHERE user_id = ? AND status = 'PENDING' AND expires_at > ?
+       ORDER BY created_at DESC`,
+      [userId, new Date().toISOString()]
+    );
+    return rows.map(mapLoginApproval);
+  },
+
+  async listPendingLoginApprovals(userId: string): Promise<LoginApprovalRecord[]> {
+    const rows = await query(
+      `SELECT * FROM login_approvals
+       WHERE user_id = ? AND status IN ('PENDING', 'APPROVED') AND expires_at > ?
+       ORDER BY created_at DESC LIMIT 20`,
+      [userId, new Date().toISOString()]
+    );
+    return rows.map(mapLoginApproval);
+  },
+
+  async updateLoginApproval(
+    id: string,
+    patch: Partial<Record<string, unknown>>
+  ): Promise<LoginApprovalRecord | null> {
+    await buildUpdate('login_approvals', id, patch, ['status', 'resolved_at', 'resolved_by', 'notified_at']);
+    return this.findLoginApprovalById(id);
+  },
+
+  async deleteLoginApprovalsByUser(userId: string): Promise<void> {
+    await exec('DELETE FROM login_approvals WHERE user_id = ?', [userId]);
   },
 
   // ---- servers -----------------------------------------------------------

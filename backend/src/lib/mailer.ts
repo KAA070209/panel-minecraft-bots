@@ -202,6 +202,63 @@ export async function sendPasswordResetOtpEmail(email: string, code: string): Pr
   await sendMail({ to: email, subject, text, html });
 }
 
+export interface LoginApprovalEmailInput {
+  ip: string;
+  userAgent: string | null;
+  approveUrl: string;
+  denyUrl: string;
+  expiresInMinutes: number;
+}
+
+export async function sendLoginApprovalEmail(email: string, input: LoginApprovalEmailInput): Promise<void> {
+  const subject = `${env.appName} - Persetujuan login dari IP baru`;
+  const intro =
+    `Ada upaya login atau akses ke akun Anda dari IP ${input.ip} yang belum ada dalam daftar IP diizinkan. ` +
+    `Permintaan ini tidak diblokir otomatis — Anda yang menentukan.`;
+  const device = input.userAgent ? `Perangkat: ${input.userAgent}` : 'Perangkat: tidak diketahui';
+  const validity = `Permintaan ini berlaku selama ${input.expiresInMinutes} menit. Jika Anda tidak mengenali akses ini, tolak dan sesi akun akan dicabut.`;
+
+  const text = [
+    intro,
+    device,
+    '',
+    `Setujui: ${input.approveUrl}`,
+    `Tolak: ${input.denyUrl}`,
+    '',
+    validity,
+    '',
+    `Email ini dikirim otomatis oleh ${env.appName}. Jangan membalas email ini.`
+  ].join('\n');
+
+  const html = `
+    <div style="font-family:Arial,sans-serif;line-height:1.6;color:#0f172a;max-width:560px;margin:0 auto;padding:24px">
+      <h2 style="margin:0 0 12px;font-size:22px;">Persetujuan Login ${escapeHtml(env.appName)}</h2>
+      <p style="margin:0 0 12px;">${escapeHtml(intro)}</p>
+      <p style="margin:0 0 20px;color:#475569;font-size:14px;">${escapeHtml(device)}</p>
+      <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:20px">
+        <a href="${escapeHtml(input.approveUrl)}" style="background:#16a34a;color:#fff;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:700;">Setujui Akses</a>
+        <a href="${escapeHtml(input.denyUrl)}" style="background:#e2e8f0;color:#0f172a;text-decoration:none;padding:11px 18px;border-radius:10px;font-weight:700;">Tolak Akses</a>
+      </div>
+      <p style="margin:0;color:#475569;font-size:14px;">${escapeHtml(validity)}</p>
+      <hr style="border:0;border-top:1px solid #e2e8f0;margin:24px 0 12px" />
+      <p style="margin:0;color:#64748b;font-size:12px;">Email ini dikirim otomatis oleh ${escapeHtml(env.appName)}. Mohon jangan membalas email ini.</p>
+    </div>
+  `;
+
+  await sendMail({ to: email, subject, text, html });
+}
+
+/**
+ * Kirim notifikasi persetujuan tanpa mem-blok endpoint. Link tetap valid
+ * karena token sudah tersimpan (terenkripsi) di database sebelum kirim.
+ */
+export function dispatchLoginApprovalEmail(email: string, input: LoginApprovalEmailInput): void {
+  void sendLoginApprovalEmail(email, input).catch((error: unknown) => {
+    const message = error instanceof Error ? error.message : String(error);
+    console.error(`[mail] Gagal mengirim notifikasi persetujuan login ke ${email}: ${message}`);
+  });
+}
+
 /**
  * Kirim OTP tanpa mem-blok response API. Kode OTP sudah tersimpan lebih dulu,
  * jadi user bisa langsung melihat form verifikasi walaupun SMTP sedang lambat.

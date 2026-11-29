@@ -22,6 +22,7 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import { LiveClock } from '@/components/Live';
+import { LoginApprovalNotice } from '@/components/LoginApprovalNotice';
 import { planLabel } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
@@ -169,6 +170,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
 
   return (
     <div className="min-h-screen">
+      <LoginApprovalNotice />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">{sidebar}</aside>
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
