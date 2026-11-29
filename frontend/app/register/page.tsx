@@ -1,9 +1,10 @@
 'use client';
 
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
 import { ArrowRight, AtSign, Bot, Check, Mail, ShieldCheck, User, Zap } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
+import { AuthLoadingScreen } from '@/components/AuthLoadingScreen';
 import { useLanguage } from '@/components/LanguageProvider';
 import {
   AuthCheckbox,
@@ -20,6 +21,20 @@ import {
 import { afterAuthPath } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
+/** Pesan progres mengikuti tahap endpoint auth di backend, bukan durasi tetap. */
+const LOADING_STEPS: Record<'id' | 'en', Record<'register' | 'verify' | 'resend', string[]>> = {
+  id: {
+    register: ['Menghubungkan ke server...', 'Menyimpan data pendaftaran...', 'Menyiapkan kode OTP...'],
+    verify: ['Memeriksa kode OTP...', 'Membuat akun dan worker...', 'Menyiapkan panel Anda...'],
+    resend: ['Menghubungkan ke server...', 'Mengirim ulang kode OTP...']
+  },
+  en: {
+    register: ['Connecting to the server...', 'Saving registration details...', 'Preparing the OTP code...'],
+    verify: ['Checking the OTP code...', 'Creating your account and worker...', 'Preparing your panel...'],
+    resend: ['Connecting to the server...', 'Resending the OTP code...']
+  }
+};
+
 export default function RegisterPage() {
   const { register, verifyEmail, resendVerification, user, loading, navigate } = useAuth();
   const { language } = useLanguage();
@@ -35,6 +50,9 @@ export default function RegisterPage() {
   const [pendingEmail, setPendingEmail] = useState('');
   const [otp, setOtp] = useState('');
   const [resending, setResending] = useState(false);
+  // Kunci sinkron: cegah request dobel bila tombol diklik dua kali sebelum
+  // React sempat merender loading screen (misal saat backend sedang lambat).
+  const busyRef = useRef(false);
 
   useEffect(() => {
     if (!loading && user && !submitting) navigate(afterAuthPath(user));
@@ -60,6 +78,8 @@ export default function RegisterPage() {
       setError(language === 'id' ? 'Anda harus menyetujui ketentuan layanan dan kebijakan privasi.' : 'You must agree to the terms of service and privacy policy.');
       return;
     }
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSubmitting(true);
     try {
       const result = await register({ name, email, password, confirmPassword });
@@ -73,6 +93,7 @@ export default function RegisterPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : (language === 'id' ? 'Gagal mendaftar. Coba lagi.' : 'Registration failed. Please try again.'));
     } finally {
+      busyRef.current = false;
       setSubmitting(false);
     }
   };
@@ -86,6 +107,8 @@ export default function RegisterPage() {
       setError(language === 'id' ? 'Masukkan kode OTP 6 digit.' : 'Enter the 6-digit OTP code.');
       return;
     }
+    if (busyRef.current) return;
+    busyRef.current = true;
     setSubmitting(true);
     let success = false;
     try {
@@ -95,11 +118,14 @@ export default function RegisterPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : (language === 'id' ? 'Kode OTP tidak valid.' : 'Invalid OTP code.'));
     } finally {
+      busyRef.current = false;
       if (!success) setSubmitting(false);
     }
   };
 
   const handleResend = async () => {
+    if (busyRef.current) return;
+    busyRef.current = true;
     setError('');
     setInfo('');
     setResending(true);
@@ -113,9 +139,27 @@ export default function RegisterPage() {
     } catch (err) {
       setError(err instanceof Error ? err.message : (language === 'id' ? 'Gagal mengirim ulang kode OTP.' : 'Failed to resend OTP code.'));
     } finally {
+      busyRef.current = false;
       setResending(false);
     }
   };
+
+  // Loading ditutup hanya oleh finally handler di atas, yaitu ketika backend
+  // benar-benar merespons. Tidak ada timeout buatan yang menutup lebih awal.
+  const pendingAction = submitting
+    ? step === 'register'
+      ? 'register'
+      : 'verify'
+    : resending
+      ? 'resend'
+      : null;
+  const pendingLabel =
+    pendingAction === 'register'
+      ? language === 'id' ? 'Membuat akun Anda...' : 'Creating your account...'
+      : pendingAction === 'verify'
+        ? language === 'id' ? 'Memverifikasi email Anda...' : 'Verifying your email...'
+        : language === 'id' ? 'Mengirim ulang kode OTP...' : 'Resending OTP code...';
+  const pendingSteps = pendingAction ? LOADING_STEPS[language][pendingAction] : undefined;
 
   return (
     <AuthShell>
@@ -237,7 +281,7 @@ export default function RegisterPage() {
               {language === 'id' ? 'MineBotPanel serta mematuhi aturan server Minecraft masing-masing.' : 'of MineBotPanel and comply with each Minecraft server\'s rules.'}
             </AuthCheckbox>
 
-            <AuthSubmit loading={submitting}>
+            <AuthSubmit loading={submitting} disabled={resending}>
               <Zap className="h-4 w-4" /> {language === 'id' ? 'Buat Akun & Mulai Bot Gratis' : 'Create Account & Start Free Bot'}
             </AuthSubmit>
 
@@ -268,7 +312,7 @@ export default function RegisterPage() {
             />
           </AuthField>
 
-          <AuthSubmit loading={submitting}>
+          <AuthSubmit loading={submitting} disabled={resending}>
             <ShieldCheck className="h-4 w-4" /> {language === 'id' ? 'Verifikasi Email' : 'Verify Email'}
           </AuthSubmit>
 
@@ -287,7 +331,7 @@ export default function RegisterPage() {
             </button>
             <button
               type="button"
-              disabled={resending}
+              disabled={resending || submitting}
               onClick={() => void handleResend()}
               className="font-semibold text-brand-300 transition hover:text-brand-200 disabled:opacity-60"
             >
@@ -303,6 +347,18 @@ export default function RegisterPage() {
           {language === 'id' ? 'Masuk di sini' : 'Sign in here'} <ArrowRight className="h-3.5 w-3.5" />
         </Link>
       </p>
+
+      {pendingAction ? (
+        <AuthLoadingScreen
+          label={pendingLabel}
+          steps={pendingSteps}
+          slowHint={
+            language === 'id'
+              ? 'Backend sedang memproses permintaan Anda. Jangan tutup halaman ini atau kirim ulang formulir.'
+              : 'The backend is still processing your request. Keep this page open and do not resubmit.'
+          }
+        />
+      ) : null}
     </AuthShell>
   );
 }

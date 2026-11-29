@@ -10,15 +10,25 @@ const STEPS: Record<'id' | 'en', string[]> = {
 };
 
 /**
- * Loading screen penuh yang dipakai saat sesi dicek atau saat berpindah dari
- * halaman auth ke panel. Ditaruh di AuthProvider agar tidak hilang di tengah
- * navigasi Next.js.
+ * Loading screen penuh yang dipakai saat sesi dicek, saat berpindah dari
+ * halaman auth ke panel, atau saat form auth menunggu response backend.
+ * Komponen ini sengaja tidak punya timer selesai: pemanggil yang memutuskan
+ * kapan loading ditutup (yaitu saat request backend benar-benar selesai).
  */
-export function AuthLoadingScreen({ label }: { label?: string }) {
+export function AuthLoadingScreen({
+  label,
+  steps: customSteps,
+  slowHint
+}: {
+  label?: string;
+  steps?: string[];
+  slowHint?: string;
+}) {
   const { language } = useLanguage();
   const [step, setStep] = useState(0);
   const [slow, setSlow] = useState(false);
-  const steps = STEPS[language];
+  // `customSteps` memakai konstanta module-level agar referensinya stabil.
+  const steps = customSteps?.length ? customSteps : STEPS[language];
 
   useEffect(() => {
     const cycle = window.setInterval(() => setStep((value) => (value + 1) % steps.length), 1300);
@@ -55,9 +65,10 @@ export function AuthLoadingScreen({ label }: { label?: string }) {
         </div>
         {slow ? (
           <p className="mx-auto mt-5 max-w-[280px] text-[11px] leading-relaxed text-slate-500">
-            {language === 'id'
-              ? 'Server sedang bangun dari idle. Ini bisa memakan beberapa detik.'
-              : 'The server is waking up from idle. This may take a few seconds.'}
+            {slowHint ??
+              (language === 'id'
+                ? 'Server sedang bangun dari idle. Ini bisa memakan beberapa detik.'
+                : 'The server is waking up from idle. This may take a few seconds.')}
           </p>
         ) : null}
       </div>
