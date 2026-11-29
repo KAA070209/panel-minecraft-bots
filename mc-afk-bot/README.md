@@ -550,20 +550,34 @@ jumlah blok, langkah, dan jumlah kali bot menghindar lava.
 | `chopFailRetryMs` | `1500` | jeda setelah `bot.dig` gagal |
 | `maxLogsPerCycle` | `0` | `0` = tanpa batas; diisi untuk menebang N log lalu jeda `betweenCycleMs` |
 | `betweenCycleMs` | `400` | jeda setelah mencapai `maxLogsPerCycle` |
+| `searchRadius` | `8` | radius blok di sekitar bot yang dipindai mencari pohon (`0` = mode lama, hanya depan) |
+| `maxTreeLogs` | `64` | batas log yang antre untuk satu kali scan area |
+| `treeScanMs` | `500` | jeda minimum antar scan area saat tidak ada log yang sedang ditebang |
+| `unreachableRetryMs` | `5000` | jeda sebelum log yang tidak bisa dicapai dicoba lagi |
+| `jumpWhenBlocked` | `true` | lompat otomatis saat jalan terhalang blok padat |
+| `jumpCooldownMs` | `900` | jeda minimum antar lompatan |
+| `jumpMs` | `250` | lama tombol lompat ditekan |
 | `sprint` | `false` | `true` = lari saat mencari kayu |
 
 Cara kerja: bot **mencari kapak lebih dulu** di seluruh inventory (tier tertinggi,
-slot hotbar didahulukan kalau tier sama), memegangnya, baru berjalan maju tiap langkah
-sambil memindai depan. Hanya batang kayu yang dipotong: semua `*_log` vanilla (oak,
-spruce, birch, jungle, acacia, dark oak, mangrove, cherry, pale oak, including stripped)
-dan `crimson_stem`/`warped_stem`. Daun, planks, dan blok lain tidak pernah ditebang.
-Kalau tidak ada kapak, bot diam dan menunggu; fitur lain tidak terhalang.
+slot hotbar didahulukan kalau tier sama), memegangnya, lalu memindai semua log dalam
+`searchRadius` dan **menjalan ke arah log terdekat**. Setiap pohon di area dihabiskan
+sampai tidak ada log yang bisa dijangkau, lalu bot lanjut ke pohon berikutnya; kalau
+area sudah kosong bot jalan mencari area baru. Arah jalan dihitung menuju log, dengan
+pemeriksaan bahaya dan blok padat serta penanganan kalau bot macet. Kalau semua arah
+terhalang blok padat yang masih bisa dilompati (bukan lava/api dan bukan batang kayu),
+bot tetap lurus dan **melompat otomatis**; log yang menghalang tetap ditebang, bukan
+dilompati. Hanya batang kayu
+yang dipotong: semua `*_log` vanilla (oak, spruce, birch, jungle, acacia, dark oak,
+mangrove, cherry, pale oak, including stripped) dan `crimson_stem`/`warped_stem`.
+Daun, planks, dan blok lain tidak pernah ditebang. Kalau tidak ada kapak, bot diam dan
+menunggu; fitur lain tidak terhalang.
 
 Sebelum melangkah/menebang bot mengecek lava dan bahaya lain seperti auto-mining, lalu
 menghindar ke tempat aman dan kembali mencari kayu. Kapak otomatis masuk `shop.keep`
 supaya tidak ikut dibuang saat `dump`. Perintah `forage on|off` (alias `kayu`, `tebang`)
 menyalakan/mematikan tanpa mengubah config; `stats` menampilkan jumlah kayu, langkah,
-dan jumlah penghindaran.
+lompatan, dan jumlah penghindaran.
 
 ### `shop` (beli otomatis + buang inventory)
 

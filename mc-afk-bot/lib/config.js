@@ -193,7 +193,14 @@ const DEFAULTS = {
     chopFailRetryMs: 1500,
     sprint: false,
     maxLogsPerCycle: 0,
-    betweenCycleMs: 400
+    betweenCycleMs: 400,
+    searchRadius: 8,
+    maxTreeLogs: 64,
+    treeScanMs: 500,
+    unreachableRetryMs: 5000,
+    jumpWhenBlocked: true,
+    jumpCooldownMs: 900,
+    jumpMs: 250
   },
   shop: {
     enabled: false,
@@ -651,6 +658,17 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
   config.foraging.sprint = config.foraging.sprint === true;
   config.foraging.maxLogsPerCycle = Math.max(0, Math.floor(Number(config.foraging.maxLogsPerCycle) || 0));
   config.foraging.betweenCycleMs = Math.max(0, Number(config.foraging.betweenCycleMs) || 0);
+  const searchRadius = Number(config.foraging.searchRadius);
+  config.foraging.searchRadius = Math.min(
+    16,
+    Math.max(0, Number.isFinite(searchRadius) ? Math.floor(searchRadius) : DEFAULTS.foraging.searchRadius)
+  );
+  config.foraging.maxTreeLogs = Math.max(1, Math.floor(Number(config.foraging.maxTreeLogs) || DEFAULTS.foraging.maxTreeLogs));
+  config.foraging.treeScanMs = Math.max(100, Number(config.foraging.treeScanMs) || DEFAULTS.foraging.treeScanMs);
+  config.foraging.unreachableRetryMs = Math.max(200, Number(config.foraging.unreachableRetryMs) || DEFAULTS.foraging.unreachableRetryMs);
+  config.foraging.jumpWhenBlocked = config.foraging.jumpWhenBlocked !== false;
+  config.foraging.jumpCooldownMs = Math.max(200, Number(config.foraging.jumpCooldownMs) || DEFAULTS.foraging.jumpCooldownMs);
+  config.foraging.jumpMs = Math.max(50, Math.min(1000, Number(config.foraging.jumpMs) || DEFAULTS.foraging.jumpMs));
 
   if (config.shop.mode !== 'command') config.shop.mode = 'gui';
   if (!Array.isArray(config.shop.items)) config.shop.items = [];

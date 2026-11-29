@@ -31,6 +31,13 @@ const LOG_BLOCKS = new Set([
 ]);
 
 const STEER_OFFSETS = [0, 0.45, -0.45, 0.9, -0.9, 1.5, -1.5, Math.PI / 2, -Math.PI / 2, Math.PI];
+const TOWARD_OFFSETS = [
+  0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5,
+  Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI
+];
+const NEARBY_Y_OFFSETS = [-1, 0, 1, 2, 3, 4];
+const WALK_STUCK_LIMIT = 3;
+const JUMP_NEAR_DISTANCE = 0.7;
 
 function tokenMatches(value, token) {
   if (!value || !token) return false;
@@ -107,6 +114,130 @@ function findLogTarget(bot, options = {}) {
   return null;
 }
 
+function logKey(position) {
+  return `${Math.floor(position.x)},${Math.floor(position.y)},${Math.floor(position.z)}`;
+}
+
+// Cari semua log di sekitar bot, termasuk batang bagian atas. Bot tidak hanya
+// melihat blok tepat di depan: selama masih ada pohon di area, semua lognya
+// ditebang sebelum bot mencari area berikutnya.
+function findNearbyLogs(bot, options = {}) {
+  if (!bot || !bot.entity || !bot.entity.position || typeof bot.blockAt !== 'function') return [];
+  const radiusValue = Number(options.radius);
+  const radius = Math.min(16, Math.floor(Number.isFinite(radiusValue) ? radiusValue : 6));
+  if (radius <= 0) return [];
+  const maxLogs = Math.max(1, Math.floor(Number(options.maxLogs) || 64));
+  const yOffsets = Array.isArray(options.yOffsets) && options.yOffsets.length
+    ? options.yOffsets
+    : NEARBY_Y_OFFSETS;
+  const base = bot.entity.position.floored();
+  const found = new Map();
+  for (let dx = -radius; dx <= radius; dx += 1) {
+    for (let dz = -radius; dz <= radius; dz += 1) {
+      for (const dy of yOffsets) {
+        const position = new Vec3(base.x + dx, base.y + dy, base.z + dz);
+        let block = null;
+        try {
+          block = bot.blockAt(position);
+        } catch {
+          continue;
+        }
+        if (!isLog(block, { logs: options.logs, ignore: options.ignore })) continue;
+        const key = logKey(position);
+        if (found.has(key)) continue;
+        found.set(key, {
+          block,
+          position,
+          horizontal: Math.hypot(
+            position.x + 0.5 - bot.entity.position.x,
+            position.z + 0.5 - bot.entity.position.z
+          )
+        });
+      }
+    }
+  }
+  return [...found.values()]
+    .sort((a, b) => a.horizontal - b.horizontal || a.position.y - b.position.y)
+    .slice(0, maxLogs);
+}
+
+// Jalan menuju log terdekat. Kalau arah lurus terhalang blok padat/bahaya,
+// pilih sudut terdekat yang masih bisa dilangkah supaya bot tidak berputar acak.
+function chooseYawToward(bot, target, options = {}) {
+  if (!bot || !bot.entity || !target || !target.position) return null;
+  const position = bot.entity.position;
+  const scanDistance = Math.max(0.5, Number(options.scanDistance) || 1.05);
+  const dx = Math.floor(target.position.x) + 0.5 - position.x;
+  const dz = Math.floor(target.position.z) + 0.5 - position.z;
+  if (Math.abs(dx) < 0.25 && Math.abs(dz) < 0.25) {
+    // Log tepat di atas/bawah bot: tetap cek arah supaya tidak jalan ke bahaya.
+    return mining.chooseYaw(bot, { scanDistance });
+  }
+  const desired = Math.atan2(-dx, dz);
+  for (const offset of TOWARD_OFFSETS) {
+    const yaw = desired + offset;
+    if (mining.hazardAhead(bot, yaw, { scanDistance })) continue;
+    if (mining.safeStep(bot, yaw, { scanDistance })) return yaw;
+  }
+  return null;
+}
+
+// Rintangan yang boleh dilompati: blok padat, bukan bahaya/cairan, bukan batang
+// kayu (kayu harus ditebang), dan ada ruang kosong di atasnya untuk mendarat.
+function isJumpObstacle(block, options = {}) {
+  if (!block || !block.name) return false;
+  const name = mining.normalizeName(block.name);
+  if (!name || mining.isHazardBlock(name)) return false;
+  if (block.boundingBox === 'empty' || mining.isWalkableBlock(block)) return false;
+  // Log yang menghalang ditangani chop(), bukan dilompati.
+  return !isLog(name, { logs: options.logs, ignore: options.ignore });
+}
+
+function hasJumpRoom(bot, entry) {
+  if (!bot || !bot.entity || !bot.entity.position || !entry || !entry.position) return false;
+  const above = bot.blockAt(new Vec3(
+    Math.floor(entry.position.x),
+    Math.floor(bot.entity.position.y) + 2,
+    Math.floor(entry.position.z)
+  ));
+  return Boolean(above && above.boundingBox !== 'block' && !mining.isHazardBlock(above.name));
+}
+
+// Cek blok padat tepat di depan kaki/kepala saat bot sedang melangkah.
+function jumpObstacleAhead(bot, yaw, options = {}) {
+  if (!bot || !bot.entity || !bot.entity.position || typeof bot.blockAt !== 'function') return null;
+  const scanDistance = Math.max(JUMP_NEAR_DISTANCE, Number(options.scanDistance) || 1.05);
+  for (const distance of [JUMP_NEAR_DISTANCE, scanDistance]) {
+    for (const entry of mining.blocksAhead(bot, yaw, { scanDistance: distance, lateral: [0] })) {
+      if (!isJumpObstacle(entry.block, { logs: options.logs, ignore: options.ignore })) continue;
+      if (!hasJumpRoom(bot, entry)) continue;
+      return entry;
+    }
+  }
+  return null;
+}
+
+function headingYaw(bot, target) {
+  if (!bot || !bot.entity || !bot.entity.position) return 0;
+  if (!target || !target.position) return bot.entity.yaw;
+  const dx = Math.floor(target.position.x) + 0.5 - bot.entity.position.x;
+  const dz = Math.floor(target.position.z) + 0.5 - bot.entity.position.z;
+  if (Math.abs(dx) < 0.25 && Math.abs(dz) < 0.25) return bot.entity.yaw;
+  return Math.atan2(-dx, dz);
+}
+
+// Arah jalan normal memutar bot supaya tidak menabrak blok. Kalau semua arah
+// terhalang blok yang masih bisa dilompati, tetap lurus dan biarkan walk()
+// melompat, bukan langsung menghindar/menetap.
+function chooseWalkYaw(bot, target, options = {}) {
+  const safeYaw = target ? chooseYawToward(bot, target, options) : mining.chooseYaw(bot, options);
+  if (safeYaw !== null && safeYaw !== undefined) return safeYaw;
+  const yaw = headingYaw(bot, target);
+  if (mining.hazardAhead(bot, yaw, options)) return null;
+  if (jumpObstacleAhead(bot, yaw, options)) return yaw;
+  return null;
+}
+
 function planForagingStep(bot, options = {}) {
   if (!bot || !bot.entity) return { action: 'wait' };
   const scanDistance = Math.max(0.5, Number(options.scanDistance) || 1.05);
@@ -114,6 +245,19 @@ function planForagingStep(bot, options = {}) {
   if (hazard) return { action: 'evade', hazard };
   const target = findLogTarget(bot, options);
   if (target) return { action: 'chop', target };
+  const radius = Math.floor(Number(options.searchRadius) || 0);
+  if (radius > 0) {
+    const nearby = findNearbyLogs(bot, {
+      radius,
+      maxLogs: options.maxTreeLogs,
+      logs: options.logs,
+      ignore: options.ignore
+    });
+    if (nearby.length) {
+      const yaw = chooseYawToward(bot, nearby[0], { scanDistance });
+      if (yaw !== null) return { action: 'approach', yaw, target: nearby[0] };
+    }
+  }
   const yaw = mining.chooseYaw(bot, { scanDistance });
   if (yaw === null) return { action: 'evade', hazard: null };
   return { action: 'walk', yaw };
@@ -150,13 +294,22 @@ function attachForaging(bot, config, logger, hooks = {}) {
   const maxLogsPerCycle = Math.max(0, Math.floor(duration(settings.maxLogsPerCycle, 0, 0)));
   const betweenCycleMs = Math.max(0, duration(settings.betweenCycleMs, 400, 0));
   const lateralScan = settings.lateralScan !== false;
+  const searchRadius = Math.min(16, Math.max(0, Math.floor(duration(settings.searchRadius, 8, 0))));
+  const maxTreeLogs = Math.max(1, Math.floor(duration(settings.maxTreeLogs, 64, 1)));
+  const treeScanMs = Math.max(100, duration(settings.treeScanMs, 500, 1));
+  const unreachableRetryMs = Math.max(200, duration(settings.unreachableRetryMs, 5000, 1));
+  const jumpWhenBlocked = settings.jumpWhenBlocked !== false;
+  const jumpCooldownMs = Math.max(200, duration(settings.jumpCooldownMs, 900, 1));
+  const jumpMs = Math.max(50, duration(settings.jumpMs, 250, 1));
 
   const stats = {
     logs: 0,
     walks: 0,
+    jumps: 0,
     evasions: 0,
     equips: 0,
     chopFails: 0,
+    unreachable: 0,
     lastLog: null,
     lastActionAt: 0,
     lastEvadeAt: 0,
@@ -169,6 +322,8 @@ function attachForaging(bot, config, logger, hooks = {}) {
   let phase = 'idle';
   let loopTimer = null;
   let controlTimer = null;
+  let jumpTimer = null;
+  let nextJumpAt = 0;
   let nextActionAt = 0;
   let nextEquipAt = 0;
   let lastEquipAt = 0;
@@ -180,6 +335,12 @@ function attachForaging(bot, config, logger, hooks = {}) {
   let evadeStuck = 0;
   let lastSpot = null;
   let lastLogAt = 0;
+  let logQueue = [];
+  let nextTreeScanAt = 0;
+  let currentLog = null;
+  const skippedLogs = new Map();
+  let lastWalkSpot = null;
+  let walkStuck = 0;
   const reported = new Set();
 
   function schedule(fn, ms) {
@@ -198,14 +359,57 @@ function attachForaging(bot, config, logger, hooks = {}) {
       clearTimeout(controlTimer);
       controlTimer = null;
     }
+    if (jumpTimer) {
+      clearTimeout(jumpTimer);
+      jumpTimer = null;
+    }
     if (!bot || typeof bot.setControlState !== 'function') return;
-    for (const state of ['forward', 'sprint']) {
+    for (const state of ['forward', 'sprint', 'jump']) {
       try {
         bot.setControlState(state, false);
       } catch {
         /* bot sudah ditutup */
       }
     }
+  }
+
+  function jumpOnce() {
+    if (!jumpWhenBlocked || !bot || !bot.entity || !bot.entity.position) return false;
+    if (bot.entity.onGround === false) return false;
+    const now = Date.now();
+    if (now < nextJumpAt) return false;
+    nextJumpAt = now + jumpCooldownMs;
+    if (jumpTimer) {
+      clearTimeout(jumpTimer);
+      jumpTimer = null;
+    }
+    try {
+      bot.setControlState('jump', true);
+    } catch {
+      return false;
+    }
+    stats.jumps += 1;
+    stats.lastActionAt = now;
+    jumpTimer = schedule(() => {
+      jumpTimer = null;
+      try {
+        bot.setControlState('jump', false);
+      } catch {
+        /* bot sudah ditutup */
+      }
+    }, jumpMs);
+    if (jumpTimer.unref) jumpTimer.unref();
+    return true;
+  }
+
+  function maybeJump(yaw) {
+    if (!jumpWhenBlocked) return false;
+    const obstacle = jumpObstacleAhead(bot, yaw, {
+      scanDistance,
+      logs: extraLogs,
+      ignore
+    });
+    return obstacle ? jumpOnce() : false;
   }
 
   function yielding() {
@@ -219,6 +423,57 @@ function attachForaging(bot, config, logger, hooks = {}) {
 
   function busy() {
     return working || phase === 'chop' || phase === 'evade';
+  }
+
+  function validLog(entry) {
+    if (!entry || !entry.position) return false;
+    const block = bot.blockAt(entry.position);
+    return Boolean(block && isLog(block, { logs: extraLogs, ignore }));
+  }
+
+  // Log yang tidak bisa dicapai (misalnya batang terlalu tinggi atau tertutup
+  // blok) ditunda dulu supaya bot tidak diam di tempatnya selamanya.
+  function skipLog(entry) {
+    if (!entry || !entry.position) return;
+    skippedLogs.set(logKey(entry.position), Date.now() + unreachableRetryMs);
+    stats.unreachable += 1;
+    currentLog = null;
+    walkStuck = 0;
+    lastWalkSpot = null;
+    releaseControls();
+    phase = 'idle';
+    nextActionAt = Date.now() + Math.max(loopMs, 200);
+  }
+
+  function scanTrees() {
+    if (searchRadius <= 0 || Date.now() < nextTreeScanAt) return;
+    nextTreeScanAt = Date.now() + treeScanMs;
+    const now = Date.now();
+    for (const [key, until] of skippedLogs) {
+      if (until <= now) skippedLogs.delete(key);
+    }
+    logQueue = findNearbyLogs(bot, {
+      radius: searchRadius,
+      maxLogs: maxTreeLogs,
+      logs: extraLogs,
+      ignore
+    }).filter((entry) => !skippedLogs.has(logKey(entry.position)));
+  }
+
+  function nextTreeLog() {
+    while (logQueue.length) {
+      const entry = logQueue.shift();
+      if (!validLog(entry)) continue;
+      const until = skippedLogs.get(logKey(entry.position));
+      if (until && Date.now() < until) continue;
+      currentLog = entry;
+      return entry;
+    }
+    // Habis satu area: scan lagi segera, jadi pohon berikutnya tidak menunggu
+    // sampai jeda scan biasa lewat.
+    nextTreeScanAt = 0;
+    currentLog = null;
+    return null;
   }
 
   function heldIsAxe() {
@@ -279,7 +534,10 @@ function attachForaging(bot, config, logger, hooks = {}) {
         return Promise.resolve(bot.dig(entry.block));
       })
       .then((done) => {
-        if (done === false) return;
+        if (done === false) {
+          skipLog(entry);
+          return;
+        }
         stats.logs += 1;
         cycleLogs += 1;
         stats.lastLog = entry.block.name;
@@ -295,14 +553,40 @@ function attachForaging(bot, config, logger, hooks = {}) {
         stats.chopFails += 1;
         nextActionAt = Date.now() + chopFailRetryMs;
         report(`chop-${err.message}`, 'warn', `gagal menebang ${entry.block.name}: ${err.message}`);
+        skipLog(entry);
       })
       .finally(() => {
         phase = 'idle';
         working = false;
+        currentLog = null;
       });
   }
 
-  function walk(yaw) {
+  function walk(yaw, target) {
+    const position = bot.entity.position;
+    if (lastWalkSpot && lastWalkSpot.distanceTo(position) > 0.05) walkStuck = 0;
+    else walkStuck += 1;
+    lastWalkSpot = new Vec3(position.x, position.y, position.z);
+    const obstacle = jumpObstacleAhead(bot, yaw, { scanDistance, logs: extraLogs, ignore });
+    if (walkStuck >= WALK_STUCK_LIMIT) {
+      // Rintangan bisa dilompati: coba lompat dulu sebelum memutar arah atau
+      // menandai log tidak bisa dicapai. Kalau lompatan masih berjalan, biarkan.
+      const jumped = obstacle ? jumpOnce() : false;
+      walkStuck = 0;
+      lastWalkSpot = null;
+      if (!jumped && !jumpTimer) {
+        if (target) {
+          skipLog(target);
+          return;
+        }
+        yaw += Math.PI / 2;
+        if (mining.hazardAhead(bot, yaw, { scanDistance }) || !mining.safeStep(bot, yaw, { scanDistance })) {
+          yaw = bot.entity.yaw + Math.PI;
+        }
+      }
+    } else if (obstacle) {
+      jumpOnce();
+    }
     phase = 'walk';
     stats.walks += 1;
     stats.lastActionAt = Date.now();
@@ -321,6 +605,8 @@ function attachForaging(bot, config, logger, hooks = {}) {
   function finishEvade(retryMs) {
     releaseControls();
     evadeTarget = null;
+    walkStuck = 0;
+    lastWalkSpot = null;
     phase = 'idle';
     nextActionAt = Date.now() + (retryMs === undefined ? Math.max(loopMs, betweenCycleMs) : retryMs);
     if (evadeYaw !== null && bot.entity && !mining.hazardAhead(bot, evadeYaw, { scanDistance })) {
@@ -386,6 +672,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
       return;
     }
     void bot.look(chosen, bot.entity.pitch || 0, true);
+    maybeJump(chosen);
     bot.setControlState('forward', true);
     const moved = lastSpot && lastSpot.distanceTo(position) > 0.05;
     evadeStuck = moved ? 0 : evadeStuck + 1;
@@ -423,10 +710,45 @@ function attachForaging(bot, config, logger, hooks = {}) {
             cycleLogs = 0;
             nextActionAt = Date.now() + betweenCycleMs;
           } else {
-            const plan = planForagingStep(bot, { scanDistance, reach, lateralScan, logs: extraLogs, ignore });
-            if (plan.action === 'evade') beginEvade(plan.hazard);
-            else if (plan.action === 'chop') chop(plan.target);
-            else if (plan.action === 'walk') walk(plan.yaw);
+            const options = { scanDistance, reach, lateralScan, logs: extraLogs, ignore };
+            const ahead = findLogTarget(bot, options);
+            let entry = null;
+            if (ahead && !skippedLogs.has(logKey(ahead.position))) {
+              // Log tepat di depan tetap dipotong lebih dulu (tanpa menunggu scan).
+              entry = ahead;
+            } else {
+              entry = currentLog;
+              if (entry && !validLog(entry)) {
+                currentLog = null;
+                entry = null;
+              }
+              if (!entry) entry = nextTreeLog();
+              if (!entry) {
+                scanTrees();
+                entry = nextTreeLog();
+              }
+            }
+            if (!entry) {
+              const yaw = chooseWalkYaw(bot, null, { scanDistance, logs: extraLogs, ignore });
+              if (yaw === null) beginEvade(null);
+              else walk(yaw);
+            } else if (bot.entity.position.distanceTo(entry.position) <= reach + 0.5) {
+              chop({ block: bot.blockAt(entry.position), position: entry.position });
+            } else {
+              const horizontal = Math.hypot(
+                Math.floor(entry.position.x) + 0.5 - bot.entity.position.x,
+                Math.floor(entry.position.z) + 0.5 - bot.entity.position.z
+              );
+              const above = Math.floor(entry.position.y) - Math.floor(bot.entity.position.y);
+              if (horizontal < 1.2 && above > 2) {
+                // Batang terlalu tinggi untuk dijangkau dari tanah: lanjut ke log lain.
+                skipLog(entry);
+              } else {
+                const yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
+                if (yaw === null) skipLog(entry);
+                else walk(yaw, entry);
+              }
+            }
           }
         }
       }
@@ -448,7 +770,8 @@ function attachForaging(bot, config, logger, hooks = {}) {
     started = true;
     nextActionAt = Date.now();
     log.info(
-      'auto-foraging aktif: cari kapak di inventory, jalan mencari batang kayu lalu menebangnya' +
+      'auto-foraging aktif: cari kapak, jalan ke arah pohon, tebang semua log di sekitar lalu lanjut ke pohon berikutnya' +
+      (jumpWhenBlocked ? ', lompat kalau jalan terhalang blok' : '') +
       (extraLogs.length ? ` (tambahan: ${extraLogs.join(', ')})` : '')
     );
     loopTimer = schedule(tick, loopMs);
@@ -466,6 +789,12 @@ function attachForaging(bot, config, logger, hooks = {}) {
     working = false;
     evadeTarget = null;
     evadeYaw = null;
+    logQueue = [];
+    currentLog = null;
+    skippedLogs.clear();
+    walkStuck = 0;
+    lastWalkSpot = null;
+    nextJumpAt = 0;
   }
 
   function status() {
@@ -478,6 +807,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
       logs: stats.logs,
       logsFilter: extraLogs.length ? extraLogs : [...LOG_BLOCKS],
       ignore,
+      queued: logQueue.length,
       stats: { ...stats }
     };
   }
@@ -507,6 +837,12 @@ module.exports = {
   axeScore,
   isLog,
   findLogTarget,
+  findNearbyLogs,
+  chooseYawToward,
+  chooseWalkYaw,
+  jumpObstacleAhead,
+  isJumpObstacle,
+  logKey,
   planForagingStep,
   LOG_BLOCKS,
   DEFAULT_AXE_NAMES

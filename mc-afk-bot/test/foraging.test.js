@@ -11,6 +11,11 @@ const {
   axeScore,
   isLog,
   findLogTarget,
+  findNearbyLogs,
+  chooseYawToward,
+  chooseWalkYaw,
+  jumpObstacleAhead,
+  isJumpObstacle,
   planForagingStep,
   LOG_BLOCKS
 } = require('../lib/foraging');
@@ -183,6 +188,102 @@ process.stdout.write('[foraging] keputusan satu langkah\n');
 }
 
 process.stdout.write('\n');
+process.stdout.write('[foraging] scan area dan arah jalan ke pohon\n');
+{
+  const bot = makeBot();
+  groundRow(bot);
+  put(bot, -2, 64, 3, 'spruce_log');
+  put(bot, 4, 64, 2, 'oak_log');
+  put(bot, 4, 65, 2, 'oak_log');
+  put(bot, 1, 64, 1, 'oak_leaves');
+  const logs = findNearbyLogs(bot, { radius: 6 });
+  check('semua log di area ditemukan', logs.length === 3, String(logs.length));
+  check('log terdekat diurutkan lebih dulu', logs[0].block.name === 'spruce_log', JSON.stringify(logs[0].position));
+  check(
+    'urutan jarak benar',
+    logs[0].horizontal <= logs[1].horizontal && logs[1].horizontal <= logs[2].horizontal,
+    JSON.stringify(logs.map((entry) => entry.horizontal))
+  );
+  check('batang atas ikut terdeteksi', logs.some((entry) => entry.position.y === 65));
+  check('daun tidak masuk scan', logs.every((entry) => !/leaves/.test(entry.block.name)));
+  check(
+    'ignore juga dipakai scan area',
+    findNearbyLogs(bot, { radius: 6, ignore: ['oak_log'] }).every((entry) => entry.block.name !== 'oak_log')
+  );
+
+  const spruce = logs.find((entry) => entry.block.name === 'spruce_log');
+  const yaw = chooseYawToward(bot, spruce, { scanDistance: 1 });
+  const desired = Math.atan2(-(-2 + 0.5 - bot.entity.position.x), 3 + 0.5 - bot.entity.position.z);
+  const difference = Math.atan2(Math.sin(yaw - desired), Math.cos(yaw - desired));
+  check('jalan mengarah ke log', yaw !== null && Math.abs(difference) < 0.4, String(difference));
+
+  const boxed = makeBot();
+  groundRow(boxed);
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      if (dx === 0 && dz === 0) continue;
+      put(boxed, dx, 64, dz, 'stone');
+      put(boxed, dx, 65, dz, 'stone');
+    }
+  }
+  check(
+    'semua arah terhalang -> tidak jalan',
+    chooseYawToward(boxed, { position: new Vec3(0, 64, 5) }, { scanDistance: 1 }) === null
+  );
+
+  const overhead = makeBot();
+  groundRow(overhead);
+  put(overhead, 0, 66, 0, 'oak_log');
+  check(
+    'log tepat di atas bot aman',
+    chooseYawToward(overhead, { position: new Vec3(0, 66, 0) }, { scanDistance: 1 }) !== null
+  );
+
+  const approach = makeBot();
+  groundRow(approach);
+  put(approach, 0, 64, 4, 'oak_log');
+  const plan = planForagingStep(approach, { scanDistance: 1, searchRadius: 6 });
+  check('log di kejauhan -> approach', plan.action === 'approach' && plan.target.block.name === 'oak_log', plan.action);
+}
+
+process.stdout.write('\n');
+process.stdout.write('[foraging] lompat otomatis saat jalan terhalang\n');
+{
+  const solid = makeBot();
+  groundRow(solid);
+  put(solid, 0, 64, 1, 'stone');
+  put(solid, 0, 65, 1, 'stone');
+  check('blok padat di depan terdeteksi', Boolean(jumpObstacleAhead(solid, 0, { scanDistance: 1 })));
+  check('log bukan rintangan lompat', isJumpObstacle({ name: 'oak_log', boundingBox: 'block' }) === false);
+  check('lava bukan rintangan lompat', isJumpObstacle({ name: 'lava', boundingBox: 'empty' }) === false);
+  check('kaktus berbahaya bukan rintangan lompat', isJumpObstacle({ name: 'cactus', boundingBox: 'block' }) === false);
+
+  const roofed = makeBot();
+  groundRow(roofed);
+  put(roofed, 0, 64, 1, 'stone');
+  put(roofed, 0, 65, 1, 'stone');
+  put(roofed, 0, 66, 1, 'stone');
+  check('ruang atas tertutup -> tidak lompat', jumpObstacleAhead(roofed, 0, { scanDistance: 1 }) === null);
+
+  const logBot = makeBot();
+  groundRow(logBot);
+  put(logBot, 0, 64, 1, 'oak_log');
+  check('log tetap ditangani chop', jumpObstacleAhead(logBot, 0, { scanDistance: 1 }) === null);
+
+  const boxed = makeBot();
+  groundRow(boxed);
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      if (dx === 0 && dz === 0) continue;
+      put(boxed, dx, 64, dz, 'stone');
+      put(boxed, dx, 65, dz, 'stone');
+    }
+  }
+  const yaw = chooseWalkYaw(boxed, null, { scanDistance: 1 });
+  check('semua arah padat -> lurus dan lompat', yaw !== null && Math.abs(yaw - boxed.entity.yaw) < 0.001, String(yaw));
+}
+
+process.stdout.write('\n');
 process.stdout.write('[foraging] config + boot stopall\n');
 {
   const defaults = loadConfig([], { MC_NO_ENV_FILE: '1', MC_CONFIG: 'nonexistent-config.json' });
@@ -201,6 +302,25 @@ process.stdout.write('[foraging] config + boot stopall\n');
   check('argumen --no-foraging menang', custom.foraging.enabled === false);
   check('argumen --no-stopall menang', custom.startup.stopAll === false);
   check('nama kapak custom terbaca', custom.foraging.axeNames[0] === 'server_axe_custom');
+  check('scan area aktif di default', defaults.foraging.searchRadius === 8 && defaults.foraging.maxTreeLogs === 64);
+  const area = loadConfig([], {
+    MC_NO_ENV_FILE: '1',
+    MC_CONFIG_JSON: JSON.stringify({ foraging: { searchRadius: 3, maxTreeLogs: 12, treeScanMs: 120, unreachableRetryMs: 900 } })
+  });
+  check('pengaturan scan area terbaca', area.foraging.searchRadius === 3 && area.foraging.maxTreeLogs === 12);
+  check('jeda scan area terbaca', area.foraging.treeScanMs === 120 && area.foraging.unreachableRetryMs === 900);
+  const wide = loadConfig([], {
+    MC_NO_ENV_FILE: '1',
+    MC_CONFIG_JSON: JSON.stringify({ foraging: { searchRadius: 99 } })
+  });
+  check('radius dibatasi maksimal 16', wide.foraging.searchRadius === 16, String(wide.foraging.searchRadius));
+  check('lompat aktif di default', defaults.foraging.jumpWhenBlocked === true && defaults.foraging.jumpCooldownMs === 900);
+  const noJump = loadConfig([], {
+    MC_NO_ENV_FILE: '1',
+    MC_CONFIG_JSON: JSON.stringify({ foraging: { jumpWhenBlocked: false, jumpCooldownMs: 100, jumpMs: 10 } })
+  });
+  check('lompat bisa dimatikan', noJump.foraging.jumpWhenBlocked === false);
+  check('jumpMs dibatasi minimal 50', noJump.foraging.jumpMs === 50, String(noJump.foraging.jumpMs));
 
   const config = loadConfig([], { MC_NO_ENV_FILE: '1', MC_CONFIG: 'nonexistent-config.json' });
   const boot = resolveFeatureConfig(config, { featuresStopped: true, savedFeatureEnabled: null });
@@ -288,6 +408,51 @@ async function agentTests() {
     check('posisi bergerak maju', walkBot.entity.position.z > 0.5, String(walkBot.entity.position));
   } finally {
     walker.stop();
+  }
+
+  process.stdout.write('\n');
+  process.stdout.write('[foraging] agent: lompat saat jalan terhalang blok\n');
+  const blockedBot = makeBot([axe]);
+  groundRow(blockedBot);
+  for (let dx = -1; dx <= 1; dx += 1) {
+    for (let dz = -1; dz <= 1; dz += 1) {
+      if (dx === 0 && dz === 0) continue;
+      put(blockedBot, dx, 64, dz, 'stone');
+      put(blockedBot, dx, 65, dz, 'stone');
+    }
+  }
+  const jumper = attachForaging(blockedBot, {
+    foraging: { enabled: true, loopMs: 40, stepMs: 60, equipRetryMs: 150, jumpCooldownMs: 200, jumpMs: 80 }
+  }, quietLogger());
+  try {
+    await wait(300);
+    check('tombol lompat ditekan', blockedBot.moves.some(([state, value]) => state === 'jump' && value === true), JSON.stringify(blockedBot.moves));
+    check('statistik lompat bertambah', jumper.stats.jumps >= 1, String(jumper.stats.jumps));
+    check('blok padat tidak ikut dipotong', blockedBot.digs.length === 0, JSON.stringify(blockedBot.digs));
+  } finally {
+    jumper.stop();
+  }
+
+  process.stdout.write('\n');
+  process.stdout.write('[foraging] agent: habiskan pohon lalu lanjut ke pohon berikutnya\n');
+  const treesBot = makeBot([axe]);
+  groundRow(treesBot);
+  treesBot.autoMove = true;
+  put(treesBot, 0, 64, 2, 'oak_log');
+  put(treesBot, 0, 65, 2, 'oak_log');
+  put(treesBot, 4, 64, 3, 'birch_log');
+  put(treesBot, 4, 65, 3, 'birch_log');
+  const trees = attachForaging(treesBot, {
+    foraging: { enabled: true, loopMs: 40, stepMs: 50, equipRetryMs: 150, searchRadius: 8, treeScanMs: 100, unreachableRetryMs: 500 }
+  }, quietLogger());
+  try {
+    await wait(1000);
+    check('semua log pohon pertama ditebang', treesBot.digs.filter((name) => name === 'oak_log').length === 2, JSON.stringify(treesBot.digs));
+    check('bot berjalan ke pohon kedua', treesBot.entity.position.x > 1, String(treesBot.entity.position));
+    check('pohon kedua juga ditebang', treesBot.digs.filter((name) => name === 'birch_log').length >= 1, JSON.stringify(treesBot.digs));
+    check('statistik kayu bertambah terus', trees.stats.logs >= 3, String(trees.stats.logs));
+  } finally {
+    trees.stop();
   }
 }
 

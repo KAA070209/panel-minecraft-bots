@@ -88,7 +88,14 @@
     "evadeStepMs": 160,
     "evadeRadius": 5,
     "noAxeRetryMs": 5000,
-    "sprint": false
+    "sprint": false,
+    "searchRadius": 8,
+    "maxTreeLogs": 64,
+    "treeScanMs": 500,
+    "unreachableRetryMs": 5000,
+    "jumpWhenBlocked": true,
+    "jumpCooldownMs": 900,
+    "jumpMs": 250
   },
   "shop": {
     "enabled": false,
