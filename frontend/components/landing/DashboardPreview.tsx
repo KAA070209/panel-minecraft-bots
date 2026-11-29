@@ -261,18 +261,18 @@ function DashboardView({
     <div className="grid gap-3 lg:grid-cols-[0.92fr_1.08fr]">
       <div className="rounded-xl border border-white/[0.07] bg-white/[0.02] p-3.5">
         <div className="flex items-start justify-between gap-2">
-          <div>
+          <div className="min-w-0">
             <div className="flex items-center gap-2">
-              <span className="grid h-7 w-7 place-items-center rounded-lg bg-mint-500/10 text-mint-300 ring-1 ring-mint-500/20">
+              <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-mint-500/10 text-mint-300 ring-1 ring-mint-500/20">
                 <Bot className="h-4 w-4" />
               </span>
-              <div>
-                <p className="text-xs font-semibold text-white">Bot Survival #01</p>
-                <p className="text-[10px] text-slate-500">survival.mc.id · Paper 1.21.4</p>
+              <div className="min-w-0">
+                <p className="truncate text-xs font-semibold text-white">Bot Survival #01</p>
+                <p className="truncate text-[10px] text-slate-500">survival.mc.id · Paper 1.21.4</p>
               </div>
             </div>
           </div>
-          <span className="inline-flex items-center gap-1 rounded-full bg-mint-500/10 px-2 py-0.5 text-[9px] font-medium text-mint-300 ring-1 ring-mint-500/25">
+          <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-mint-500/10 px-2 py-0.5 text-[9px] font-medium text-mint-300 ring-1 ring-mint-500/25">
             <span className="h-1 w-1 rounded-full bg-mint-400" /> Online
           </span>
         </div>
@@ -524,7 +524,7 @@ function SkillsView({ language }: { language: LandingLanguage }) {
               <span className="grid h-7 w-7 shrink-0 place-items-center rounded-lg bg-mint-500/10 text-mint-300">
                 <skill.icon className="h-3.5 w-3.5" />
               </span>
-              <p className="truncate text-[11px] font-semibold text-white">{t(skill.title, language)}</p>
+              <p className="min-w-0 truncate text-[11px] font-semibold text-white">{t(skill.title, language)}</p>
               <span className="ml-auto shrink-0 rounded-full bg-mint-500/10 px-2 py-0.5 text-[8px] text-mint-300 ring-1 ring-mint-500/25">
                 {skill.status}
               </span>

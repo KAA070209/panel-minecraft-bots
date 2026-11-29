@@ -170,12 +170,12 @@ export default function CreateBotPage() {
           <Card className="smooth-card p-5">
             <h3 className="font-semibold text-white">{t('Ringkasan', language)}</h3>
             <dl className="mt-4 space-y-3 text-sm">
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Nama', language)}</dt><dd className="text-right text-slate-300">{name || '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">Server</dt><dd className="text-right text-slate-300">{servers.find((server) => server.id === serverId)?.name || host || '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Alamat', language)}</dt><dd className="text-right text-slate-300">{serverId ? `${host}:${port}` : host ? `${host}:${port}` : '—'}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Versi', language)}</dt><dd className="text-right text-slate-300">{minecraftVersion}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">Username</dt><dd className="text-right text-slate-300">{username || t('otomatis', language)}</dd></div>
-              <div className="flex justify-between gap-3"><dt className="text-slate-500">{t('Kuota bot', language)}</dt><dd className="text-right text-slate-300">{botCount}/{user?.botLimit ?? '—'}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Nama', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{name || '—'}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">Server</dt><dd className="min-w-0 break-all text-right text-slate-300">{servers.find((server) => server.id === serverId)?.name || host || '—'}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Alamat', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{serverId ? `${host}:${port}` : host ? `${host}:${port}` : '—'}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Versi', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{minecraftVersion}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">Username</dt><dd className="min-w-0 break-all text-right text-slate-300">{username || t('otomatis', language)}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Kuota bot', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{botCount}/{user?.botLimit ?? '—'}</dd></div>
             </dl>
           </Card>
 

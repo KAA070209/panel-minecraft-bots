@@ -118,7 +118,7 @@ export default function LoginPage() {
         subtitle={language === 'id' ? 'Masuk ke panel kontrol untuk mengelola instans bot Minecraft Anda secara real-time.' : 'Sign in to the control panel to manage your Minecraft bot instances in real time.'}
       />
 
-      <div className="mt-7 grid grid-cols-2 gap-3">
+      <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <button
           type="button"
           onClick={() => setNotice(language === 'id' ? 'Masuk dengan Discord belum tersedia. Gunakan kredensial portal Anda.' : 'Discord sign-in is not available yet. Use your portal credentials.')}

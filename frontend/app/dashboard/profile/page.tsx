@@ -84,9 +84,9 @@ export default function ProfilePage() {
             <span className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-500/20 text-2xl font-semibold text-brand-300 ring-1 ring-brand-500/25">
               {user.name.slice(0, 1).toUpperCase()}
             </span>
-            <div>
-              <h2 className="text-xl font-semibold text-white">{user.name}</h2>
-              <p className="mt-1 text-sm text-slate-500">{user.email}</p>
+            <div className="min-w-0 flex-1">
+              <h2 className="truncate text-xl font-semibold text-white">{user.name}</h2>
+              <p className="mt-1 truncate text-sm text-slate-500">{user.email}</p>
               <div className="mt-3 flex flex-wrap gap-2">
                 <span className="inline-flex items-center gap-1.5 rounded-full bg-violet-500/15 px-2.5 py-1 text-xs text-violet-300">
                   <ShieldCheck className="h-3.5 w-3.5" /> {user.role}
@@ -117,9 +117,9 @@ export default function ProfilePage() {
           <Card className="smooth-card p-5">
             <h2 className="font-semibold text-white">{t('Informasi akun', language)}</h2>
             <ul className="mt-4 space-y-3 text-sm">
-              <li className="flex items-center gap-3 text-slate-300"><UserRound className="h-4 w-4 text-slate-500" /> ID: <span className="font-mono text-xs text-slate-500">{user.id.slice(0, 12)}...</span></li>
-              <li className="flex items-center gap-3 text-slate-300"><Mail className="h-4 w-4 text-slate-500" /> {user.email}</li>
-              <li className="flex items-center gap-3 text-slate-300"><CalendarDays className="h-4 w-4 text-slate-500" /> {t('Bergabung {date}', language, { date: formatDate(user.createdAt, language) })}</li>
+              <li className="flex items-center gap-3 text-slate-300"><UserRound className="h-4 w-4 shrink-0 text-slate-500" /> ID: <span className="font-mono text-xs text-slate-500">{user.id.slice(0, 12)}...</span></li>
+              <li className="flex items-start gap-3 text-slate-300"><Mail className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> <span className="min-w-0 break-all">{user.email}</span></li>
+              <li className="flex items-start gap-3 text-slate-300"><CalendarDays className="mt-0.5 h-4 w-4 shrink-0 text-slate-500" /> <span className="min-w-0">{t('Bergabung {date}', language, { date: formatDate(user.createdAt, language) })}</span></li>
             </ul>
           </Card>
 

@@ -220,6 +220,16 @@ export function dispatchOtpEmail(
     console.error(
       `[mail] Gagal mengirim OTP (${purpose}) ke ${email}: ${errorCode ? `[${errorCode}] ` : ''}${message}`
     );
+
+    const isConnectionError = ['ETIMEDOUT', 'ECONNECTION', 'ESOCKET', 'ECONNREFUSED'].includes(errorCode || '');
+    if (isConnectionError && !env.resendApiKey) {
+      console.error(
+        '[mail] Port SMTP (25/465/587) tidak bisa dijangkau dari runtime ini. ' +
+          'Di Railway/Render/Fly paket gratis port SMTP diblokir. Isi RESEND_API_KEY dan RESEND_FROM ' +
+          'di environment variable agar OTP dikirim lewat HTTPS port 443, lalu redeploy.'
+      );
+    }
+
     if (env.otpLogOnSmtpError) {
       console.warn(`[mail] OTP fallback (${purpose}) untuk ${email}: ${code}`);
     }

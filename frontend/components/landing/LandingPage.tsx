@@ -445,14 +445,14 @@ function SimulationCard({ language }: { language: LandingLanguage }) {
   return (
     <div className="relative flex h-full flex-col overflow-hidden rounded-2xl border border-white/[0.07] bg-[#060d0f]/90">
       <div className="flex items-center justify-between border-b border-white/[0.06] px-4 py-3">
-        <div className="flex items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-md bg-mint-500/10 text-mint-300">
+        <div className="flex min-w-0 items-center gap-2">
+          <span className="grid h-6 w-6 shrink-0 place-items-center rounded-md bg-mint-500/10 text-mint-300">
             <Network className="h-3.5 w-3.5" />
           </span>
-          <p className="text-xs font-semibold text-white">{t('Simulasi MineBot Network', language)}</p>
+          <p className="min-w-0 truncate text-xs font-semibold text-white">{t('Simulasi MineBot Network', language)}</p>
         </div>
         <span
-          className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-medium ring-1 ${
+          className={`inline-flex shrink-0 items-center gap-1 rounded-full px-2 py-0.5 text-[9px] font-medium ring-1 ${
             running
               ? 'bg-amber-500/10 text-amber-300 ring-amber-500/25'
               : done
@@ -533,12 +533,12 @@ function SimulationCard({ language }: { language: LandingLanguage }) {
         ) : null}
       </div>
 
-      <div className="flex gap-2 border-t border-white/[0.06] p-3">
+      <div className="flex flex-col gap-2 border-t border-white/[0.06] p-3 sm:flex-row">
         <button
           type="button"
           onClick={run}
           disabled={running}
-          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg bg-mint-400 px-3 py-2 text-[11px] font-semibold text-[#04120b] transition hover:bg-mint-300 disabled:cursor-not-allowed disabled:opacity-60"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-mint-400 px-3 py-2 text-[11px] font-semibold text-[#04120b] transition hover:bg-mint-300 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto sm:flex-1"
         >
           {running ? <Sparkles className="h-3.5 w-3.5 animate-pulse" /> : <Play className="h-3.5 w-3.5" />}
           {running ? t('Berjalan...', language) : t('Jalankan Simulasi', language)}
@@ -546,7 +546,7 @@ function SimulationCard({ language }: { language: LandingLanguage }) {
         <button
           type="button"
           onClick={() => setDone(false)}
-          className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-slate-300 transition hover:border-mint-400/30 hover:text-white"
+          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-white/[0.08] bg-white/[0.03] px-3 py-2 text-[11px] font-medium text-slate-300 transition hover:border-mint-400/30 hover:text-white sm:w-auto sm:shrink-0"
         >
           <ArrowRight className="h-3.5 w-3.5" /> {t('Lihat Hasil', language)}
         </button>
@@ -593,11 +593,11 @@ export function LandingPage() {
 
       {announcementOpen ? (
         <div className="relative z-50 border-b border-mint-400/10 bg-[#06110d]">
-          <div className="container-page flex h-9 items-center justify-center gap-2 text-[10px] sm:text-[11px]">
+          <div className="container-page flex h-9 items-center justify-center gap-2 pr-9 text-[10px] sm:pr-10 sm:text-[11px]">
             <span className="inline-flex items-center gap-1 rounded bg-mint-500/15 px-1.5 py-0.5 font-mono text-[9px] font-semibold uppercase tracking-wider text-mint-300">
               <Sparkles className="h-2.5 w-2.5" /> {t('Baru', language)}
             </span>
-            <p className="truncate text-slate-400">
+            <p className="min-w-0 truncate text-slate-400">
               {t('Pembaruan {version} telah rilis — AI Auto-Mining & anti-detection lebih pintar.', language, { version: 'v2.4' })}
             </p>
             <a href="#fitur" className="hidden shrink-0 font-medium text-mint-300 hover:text-mint-200 sm:inline">
@@ -1097,7 +1097,7 @@ export function LandingPage() {
           />
 
           <Reveal delay={100}>
-            <div className="mt-8 flex items-center justify-center gap-3 text-[11px] text-slate-500">
+            <div className="mt-8 flex flex-wrap items-center justify-center gap-3 text-[11px] text-slate-500">
               <span className="flex items-center gap-0.5">
                 {Array.from({ length: 5 }).map((_, index) => (
                   <Star key={index} className="h-3.5 w-3.5 fill-mint-400 text-mint-400" />
@@ -1164,7 +1164,7 @@ export function LandingPage() {
                       onClick={() => setOpenFaq(isOpen ? null : index)}
                       className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left"
                     >
-                      <span className="flex items-center gap-3 text-[13px] font-medium text-white">
+                      <span className="flex min-w-0 items-center gap-3 text-[13px] font-medium text-white">
                         <span className={`font-mono text-[10px] ${isOpen ? 'text-mint-400' : 'text-slate-600'}`}>0{index + 1}</span>
                         {t(faq.question, language)}
                       </span>

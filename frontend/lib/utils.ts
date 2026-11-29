@@ -27,6 +27,17 @@ export function formatDate(value: string, language: 'id' | 'en' = 'id'): string 
   }
 }
 
+export function formatTime(value: string, language: 'id' | 'en' = 'id'): string {
+  try {
+    return new Date(value).toLocaleTimeString(language === 'id' ? 'id-ID' : 'en-US', {
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  } catch {
+    return value;
+  }
+}
+
 export function statusLabel(status: BotStatus, language: 'id' | 'en' = 'id'): string {
   const labels: Record<BotStatus, Record<'id' | 'en', string>> = {
     CREATED: { id: 'Dibuat', en: 'Created' },

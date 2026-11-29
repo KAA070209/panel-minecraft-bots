@@ -44,6 +44,7 @@ interface AdminData {
 export default function AdminPage() {
   const [data, setData] = useState<AdminData | null>(null);
   const [error, setError] = useState('');
+  const [success, setSuccess] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editPlan, setEditPlan] = useState('free');
@@ -88,17 +89,22 @@ export default function AdminPage() {
   ) => {
     setBusyId(user.id);
     setError('');
+    setSuccess('');
     try {
       await apiFetch(`/api/admin/users/${user.id}`, { method: 'PATCH', body: patch });
       await load();
+      return true;
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memperbarui pengguna.');
+      return false;
     } finally {
       setBusyId(null);
     }
   };
 
   const openPlanEditor = (user: User) => {
+    setError('');
+    setSuccess('');
     setEditingUser(user);
     setEditPlan(user.plan);
     setEditLimit(String(user.botLimit));
@@ -113,11 +119,15 @@ export default function AdminPage() {
       return;
     }
     const knownPlan = data?.plans.some((plan) => plan.id === editPlan) ?? false;
-    await updateUser(editingUser, {
+    const target = editingUser;
+    const ok = await updateUser(target, {
       ...(knownPlan ? { plan: editPlan } : {}),
       botLimit: limit
     });
-    setEditingUser(null);
+    if (ok) {
+      setEditingUser(null);
+      setSuccess(`Paket ${target.name} berhasil diperbarui ke ${planLabel(editPlan)} (${limit} bot).`);
+    }
   };
 
   const controlBot = async (id: string, action: 'start' | 'stop' | 'restart') => {
@@ -141,6 +151,41 @@ export default function AdminPage() {
     const ownerId = bot.owner?.id;
     if (ownerId) botCountByUser.set(ownerId, (botCountByUser.get(ownerId) || 0) + 1);
   }
+
+  const renderUserActions = (user: User) => {
+    const busy = busyId === user.id;
+    return (
+      <div className="flex flex-wrap gap-2 md:justify-end">
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-[108px] flex-1 md:flex-none"
+          disabled={busy}
+          onClick={() => openPlanEditor(user)}
+        >
+          Atur paket
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-[108px] flex-1 md:flex-none"
+          disabled={busy}
+          onClick={() => void updateUser(user, { active: !user.active })}
+        >
+          {user.active ? 'Nonaktifkan' : 'Aktifkan'}
+        </Button>
+        <Button
+          variant="outline"
+          size="sm"
+          className="min-w-[108px] flex-1 md:flex-none"
+          disabled={busy}
+          onClick={() => void updateUser(user, { role: user.role === 'ADMIN' ? 'USER' : 'ADMIN' })}
+        >
+          {user.role === 'ADMIN' ? 'Jadikan user' : 'Jadikan admin'}
+        </Button>
+      </div>
+    );
+  };
 
   return (
     <div className="space-y-7">
@@ -177,22 +222,51 @@ export default function AdminPage() {
           {data.users.length === 0 ? (
             <EmptyState title="Belum ada pengguna" description="Pengguna yang mendaftar akan tampil di sini." />
           ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full min-w-[880px] text-left text-sm">
-                <thead className="bg-white/[0.02] text-xs uppercase tracking-wider text-slate-500">
-                  <tr>
-                    <th className="px-5 py-3">Pengguna</th>
-                    <th className="px-5 py-3">Role</th>
-                    <th className="px-5 py-3">Status</th>
-                    <th className="px-5 py-3">Paket</th>
-                    <th className="px-5 py-3">Bot</th>
-                    <th className="px-5 py-3 text-right">Aksi</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-white/5">
-                  {data.users.map((user) => {
-                    const busy = busyId === user.id;
-                    return (
+            <>
+              <div className="space-y-3 p-4 md:hidden">
+                {data.users.map((user) => (
+                  <div key={user.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <p className="truncate font-medium text-white">{user.name}</p>
+                        <p className="truncate text-xs text-slate-500">{user.email}</p>
+                      </div>
+                      <span
+                        className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
+                          user.role === 'ADMIN'
+                            ? 'bg-violet-500/15 text-violet-300'
+                            : 'bg-white/5 text-slate-300'
+                        }`}
+                      >
+                        {user.role}
+                      </span>
+                    </div>
+                    <div className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-slate-400">
+                      <span className={`inline-flex items-center gap-1.5 font-semibold ${user.active ? 'text-emerald-300' : 'text-rose-300'}`}>
+                        {user.active ? <UserCheck className="h-3.5 w-3.5" /> : <Ban className="h-3.5 w-3.5" />}
+                        {user.active ? 'Aktif' : 'Nonaktif'}
+                      </span>
+                      <span>{planLabel(user.plan)} · {user.botLimit} bot</span>
+                      <span>{botCountByUser.get(user.id) || 0} bot dibuat</span>
+                    </div>
+                    <div className="mt-4">{renderUserActions(user)}</div>
+                  </div>
+                ))}
+              </div>
+              <div className="hidden overflow-x-auto md:block">
+                <table className="w-full min-w-[880px] text-left text-sm">
+                  <thead className="bg-white/[0.02] text-xs uppercase tracking-wider text-slate-500">
+                    <tr>
+                      <th className="px-5 py-3">Pengguna</th>
+                      <th className="px-5 py-3">Role</th>
+                      <th className="px-5 py-3">Status</th>
+                      <th className="px-5 py-3">Paket</th>
+                      <th className="px-5 py-3">Bot</th>
+                      <th className="px-5 py-3 text-right">Aksi</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-white/5">
+                    {data.users.map((user) => (
                       <tr key={user.id} className="transition-colors duration-200 hover:bg-white/[0.02]">
                         <td className="px-5 py-4">
                           <p className="font-medium text-white">{user.name}</p>
@@ -220,40 +294,13 @@ export default function AdminPage() {
                           <p className="text-xs text-slate-500">{user.botLimit} bot</p>
                         </td>
                         <td className="px-5 py-4 text-slate-300">{botCountByUser.get(user.id) || 0}</td>
-                        <td className="px-5 py-4">
-                          <div className="flex flex-wrap justify-end gap-2">
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => openPlanEditor(user)}
-                            >
-                              Atur paket
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => void updateUser(user, { active: !user.active })}
-                            >
-                              {user.active ? 'Nonaktifkan' : 'Aktifkan'}
-                            </Button>
-                            <Button
-                              variant="outline"
-                              size="sm"
-                              disabled={busy}
-                              onClick={() => void updateUser(user, { role: user.role === 'ADMIN' ? 'USER' : 'ADMIN' })}
-                            >
-                              {user.role === 'ADMIN' ? 'Jadikan user' : 'Jadikan admin'}
-                            </Button>
-                          </div>
-                        </td>
+                        <td className="px-5 py-4">{renderUserActions(user)}</td>
                       </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </>
           )}
         </Card>
 
@@ -264,8 +311,8 @@ export default function AdminPage() {
               {data.workers.map((worker) => (
                 <div key={worker.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4 transition-colors duration-300 hover:border-white/20">
                   <div className="flex items-center justify-between gap-3">
-                    <p className="text-sm font-medium text-white">{worker.name}</p>
-                    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
+                    <p className="min-w-0 truncate text-sm font-medium text-white">{worker.name}</p>
+                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
                       <CheckCircle2 className="h-3 w-3" /> {worker.status}
                     </span>
                   </div>
@@ -288,8 +335,8 @@ export default function AdminPage() {
                 data.logs.map((log) => (
                   <div key={log.id} className="rounded-lg border border-white/5 bg-black/20 px-3 py-2 transition-colors duration-200 hover:bg-black/30">
                     <div className="flex items-center justify-between gap-2 text-[11px]">
-                      <span className={logTone(log.level)}>{log.level}</span>
-                      <span className="text-slate-600">{formatDate(log.createdAt)}</span>
+                      <span className={`shrink-0 ${logTone(log.level)}`}>{log.level}</span>
+                      <span className="min-w-0 truncate text-right text-slate-600">{formatDate(log.createdAt)}</span>
                     </div>
                     <p className="mt-1 truncate text-xs text-slate-300">{log.message}</p>
                   </div>
@@ -345,6 +392,11 @@ export default function AdminPage() {
         title={`Atur paket — ${editingUser?.name || ''}`}
       >
         <form onSubmit={(event) => void savePlan(event)} className="space-y-5">
+          {error ? (
+            <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">
+              {error}
+            </div>
+          ) : null}
           <Field label="Paket">
             <Select
               value={editPlan}
@@ -378,6 +430,17 @@ export default function AdminPage() {
             <Button type="submit" loading={busyId === editingUser?.id}>Simpan</Button>
           </div>
         </form>
+      </Modal>
+
+      <Modal open={Boolean(success)} onClose={() => setSuccess('')} title="Paket diperbarui">
+        <div className="space-y-5">
+          <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 animate-fade-in">
+            {success}
+          </div>
+          <div className="flex justify-end">
+            <Button type="button" onClick={() => setSuccess('')}>Tutup</Button>
+          </div>
+        </div>
       </Modal>
     </div>
   );

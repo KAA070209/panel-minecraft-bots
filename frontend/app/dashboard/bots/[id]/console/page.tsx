@@ -20,7 +20,7 @@ import { controlBot } from '@/lib/botActions';
 import { useLanguage } from '@/components/LanguageProvider';
 import { t } from '@/components/landing/copy';
 import type { Bot, BotLog, BotStatus, ControlResult } from '@/lib/types';
-import { formatDate, logTone } from '@/lib/utils';
+import { formatDate, formatTime, logTone } from '@/lib/utils';
 import { Button, Card, DashboardHeader, PageLoader, StatusBadge } from '@/components/ui';
 import { useBotEvents } from '@/components/useBotEvents';
 
@@ -213,10 +213,11 @@ export default function BotConsolePage() {
             <p className="text-slate-600">{t('Belum ada log. Jalankan bot untuk melihat aktivitas di sini.', language)}</p>
           ) : (
             logs.map((log) => (
-              <div key={log.id} className="log-enter flex gap-2 border-b border-white/[0.02] py-0.5 transition-colors duration-150 hover:bg-white/[0.02]">
-                <span className="shrink-0 tabular-nums text-slate-600">{formatDate(log.createdAt, language)}</span>
+              <div key={log.id} className="log-enter flex flex-wrap gap-x-2 gap-y-0.5 border-b border-white/[0.02] py-0.5 transition-colors duration-150 hover:bg-white/[0.02]">
+                <span className="hidden shrink-0 tabular-nums text-slate-600 sm:inline">{formatDate(log.createdAt, language)}</span>
+                <span className="shrink-0 tabular-nums text-slate-600 sm:hidden">{formatTime(log.createdAt, language)}</span>
                 <span className={`shrink-0 font-semibold ${logTone(log.level)}`}>{log.level.padEnd(5, ' ')}</span>
-                <span className="whitespace-pre-wrap break-all text-slate-300">{log.message}</span>
+                <span className="min-w-0 whitespace-pre-wrap break-words text-slate-300">{log.message}</span>
               </div>
             ))
           )}
@@ -237,7 +238,7 @@ export default function BotConsolePage() {
               onChange={(event) => setCommand(event.target.value)}
               disabled={busy}
               placeholder={t('Ketik perintah bot (misal: status)', language)}
-              className="flex-1 bg-transparent font-mono text-sm text-white placeholder:text-slate-600 outline-none disabled:opacity-50"
+              className="min-w-0 flex-1 bg-transparent font-mono text-sm text-white placeholder:text-slate-600 outline-none disabled:opacity-50"
             />
             <Button type="submit" size="sm" loading={busy} icon={<Send className="h-3.5 w-3.5" />}>{t('Kirim', language)}</Button>
           </form>

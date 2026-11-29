@@ -359,3 +359,13 @@ docker compose exec backend npm run mail:check --workspace backend
 Perintah ini hanya menguji koneksi/autentikasi dan tidak mencetak password. Cek `SMTP_HOST`, `SMTP_PORT`, dan `SMTP_SECURE` (587 + `false`, atau 465 + `true`) serta kredensial/app password.
 
 Di Railway paket Free/Trial/Hobby dan RenderFree, seluruh SMTP diblokir; di Render paid, port 25 tetap diblokir. Gunakan HTTPS API dengan mengisi `RESEND_API_KEY` dan `RESEND_FROM`—jalan lewat port 443 tanpa perlu SMTP. Alternatifnya, upgrade ke paket yang mengizinkan SMTP lalu redeploy. Jika SMTP hanya lambat, naikkan `SMTP_TIMEOUT_MS`. Untuk kondisi darurat, `OTP_LOG_ON_SMTP_ERROR=true` akan mencetak OTP ke log backend supaya verifikasi tetap bisa dilakukan; matikan lagi setelah selesai. Pengiriman OTP berjalan di background sehingga request tetap cepat; user bisa minta kirim ulang setelah cooldown 60 detik.
+
+**Perbaikan cepat di Railway/Render (disarankan):**
+
+1. Buat akun di [resend.com](https://resend.com), lalu verifikasi domain pengirim di **Domains** (tambahkan record DNS SPF/DKIM yang diberikan). Untuk percobaan tanpa domain sendiri, gunakan alamat `onboarding@resend.dev` sebagai `RESEND_FROM` (hanya bisa mengirim ke email akun Resend Anda).
+2. Buat API key di **API Keys**, lalu tambahkan environment variable berikut di service backend (bukan frontend):
+   - `RESEND_API_KEY=re_...`
+   - `RESEND_FROM=MineBotPanel <no-reply@domain-terverifikasi Anda>`
+   - `RESEND_API_URL=https://api.resend.com/emails` (opsional, sudah menjadi default)
+3. Redeploy service backend. Kode akan otomatis memakai Resend dan mengabaikan `SMTP_*` selama `RESEND_API_KEY` terisi.
+4. Cek log saat mendaftar: tidak boleh lagi ada `[mail] Gagal mengirim OTP ... [ETIMEDOUT]`. Jalankan `npm run mail:check` di service untuk memastikan konfigurasi terbaca (script akan melaporkan bahwa pengecekan SMTP dilewati karena Resend aktif).

@@ -47,7 +47,7 @@ export function AuthDivider({ children }: { children: ReactNode }) {
   return (
     <div className="my-6 flex items-center gap-3">
       <span className="h-px flex-1 bg-white/[0.09]" />
-      <span className="whitespace-nowrap text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{children}</span>
+      <span className="max-w-full text-center text-[10px] font-semibold uppercase tracking-[0.12em] text-slate-500">{children}</span>
       <span className="h-px flex-1 bg-white/[0.09]" />
     </div>
   );
