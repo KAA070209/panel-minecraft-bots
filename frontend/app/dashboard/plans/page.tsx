@@ -158,7 +158,7 @@ export default function PlansPage() {
 
       <div className="grid gap-5 lg:grid-cols-3 stagger-in">
         {plans.map((plan) => {
-          const active = user?.plan === plan.id;
+          const active = user?.planSelected === true && user?.plan === plan.id;
           return (
             <Card
               key={plan.id}
