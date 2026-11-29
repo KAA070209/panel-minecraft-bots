@@ -340,14 +340,22 @@ function createRunner({ config, logger, onStateChange }) {
     });
 
     // Server yang mewajibkan resource pack akan menolak/mengeluarkan bot kalau
-    // paket tidak dijawab. Mineflayer hanya menerima otomatis saat fase
-    // configuration, jadi paket yang datang setelah spawn harus dijawab sendiri.
-    bot.on('resourcePack', (url) => {
-      const clientState = bot._client && bot._client.state;
-      if (clientState === 'configuration') return;
-      logger.info(`server meminta resource pack, menerima otomatis: ${url || '(tanpa url)'}`);
+    // paket tidak dijawab. Terima otomatis di semua fase/state; mineflayer juga
+    // auto-accept di fase configuration, jadi panggilan ganda di sana aman.
+    // Argumen event bervariasi antar versi mineflayer: (url, hash) atau (uuid, url).
+    bot.on('resourcePack', (...args) => {
+      const url = args.find((a) => typeof a === 'string' && /^https?:|^http?:/.test(a))
+        || args.find((a) => typeof a === 'string')
+        || '(tanpa url)';
+      logger.info(`server meminta resource pack, menerima otomatis: ${url}`);
       try {
-        bot.acceptResourcePack();
+        if (typeof bot.acceptResourcePack === 'function') {
+          bot.acceptResourcePack();
+        } else if (bot._client) {
+          // Fallback lama: kirim status ACCEPTED + SUCCESSFULLY_LOADED.
+          bot._client.write('resource_pack_receive', { result: 3 });
+          bot._client.write('resource_pack_receive', { result: 0 });
+        }
       } catch (err) {
         logger.warn(`gagal menerima resource pack: ${err.message}`);
       }
