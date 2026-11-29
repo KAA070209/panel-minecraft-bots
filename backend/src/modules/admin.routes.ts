@@ -243,14 +243,19 @@ export function createAdminRoutes(manager: BotManager): Router {
   const parseProxyLine = (line: string, defaultType: 'socks4' | 'socks5') => {
     const raw = line.trim();
     if (!raw || raw.startsWith('#')) return null;
+
+    // URL format: socks5://user:pass@host:port
     try {
-      if (/^[a-z]+:\/\//i.test(raw)) {
+      if (/^[a-z0-9+.-]+:\/\//i.test(raw)) {
         const url = new URL(raw);
-        const type = url.protocol.replace(':', '').toLowerCase() === 'socks4' ? 'socks4' : 'socks5';
+        const proto = url.protocol.replace(':', '').toLowerCase();
+        if (proto !== 'socks4' && proto !== 'socks5') return null;
+        const port = Number(url.port);
+        if (!url.hostname || !Number.isFinite(port) || port < 1 || port > 65535) return null;
         return {
-          type: type as 'socks4' | 'socks5',
+          type: proto as 'socks4' | 'socks5',
           host: url.hostname,
-          port: Number(url.port),
+          port,
           username: url.username ? decodeURIComponent(url.username) : null,
           password: url.password ? decodeURIComponent(url.password) : null
         };
@@ -258,20 +263,41 @@ export function createAdminRoutes(manager: BotManager): Router {
     } catch {
       // fall through
     }
+
+    // user:pass@host:port
+    const at = raw.lastIndexOf('@');
+    if (at > 0 && at < raw.length - 1) {
+      const auth = raw.slice(0, at);
+      const hostPort = raw.slice(at + 1);
+      const authParts = auth.split(':');
+      const hpParts = hostPort.split(':');
+      if (hpParts.length >= 2) {
+        const host = hpParts[0]?.trim();
+        const port = Number(hpParts[1]);
+        const username = authParts[0]?.trim() || null;
+        const password = authParts.slice(1).join(':') || null;
+        if (host && Number.isFinite(port) && port >= 1 && port <= 65535) {
+          return { type: defaultType, host, port, username, password };
+        }
+      }
+    }
+
+    // host:port or host:port:user:pass
     const parts = raw.split(':').map((p) => p.trim());
     if (parts.length >= 2) {
       const host = parts[0];
       const port = Number(parts[1]);
-      if (host && Number.isFinite(port)) {
+      if (host && Number.isFinite(port) && port >= 1 && port <= 65535) {
         return {
           type: defaultType,
           host,
           port,
           username: parts[2] || null,
-          password: parts[3] || null
+          password: parts.length > 3 ? parts.slice(3).join(':') : (parts[3] || null)
         };
       }
     }
+
     return null;
   };
 

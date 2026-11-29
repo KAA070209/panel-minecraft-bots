@@ -228,8 +228,14 @@ export default function AdminPage() {
         method: 'POST',
         body: { entries: proxyBulk, type: proxyType, enabled: true }
       });
-      setProxyBulk('');
-      setSuccess(`Import proxy selesai: ${result.created} ditambahkan${result.errors.length ? `, ${result.errors.length} gagal` : ''}.`);
+      if (result.errors.length) {
+        setProxyBulk(result.errors.join('\n'));
+        const preview = result.errors.slice(0, 2).join(' | ');
+        setError(`Import: ${result.created} ditambahkan, ${result.errors.length} gagal. Contoh gagal: ${preview}`);
+      } else {
+        setProxyBulk('');
+        setSuccess(`Import proxy selesai: ${result.created} ditambahkan.`);
+      }
       await load();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal import proxy.');
