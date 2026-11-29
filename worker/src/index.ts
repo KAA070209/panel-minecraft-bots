@@ -36,6 +36,15 @@ app.post('/internal/bots/start', async (req, res) => {
     if (!body.botId || !body.host || !body.port || !body.username) {
       return res.status(400).json({ ok: false, error: 'botId, host, port, username wajib diisi' });
     }
+    const proxy = body.proxy && body.proxy.enabled ? {
+      enabled: true,
+      type: body.proxy.type === 'socks4' ? 'socks4' : 'socks5',
+      host: String(body.proxy.host || ''),
+      port: Number(body.proxy.port),
+      username: body.proxy.username ? String(body.proxy.username) : null,
+      password: body.proxy.password ? String(body.proxy.password) : null
+    } as const : null;
+
     const result = await startBot({
       botId: String(body.botId),
       userId: String(body.userId || ''),
@@ -46,7 +55,8 @@ app.post('/internal/bots/start', async (req, res) => {
       authMode: body.authMode === 'microsoft' ? 'microsoft' : 'offline',
       username: String(body.username),
       password: body.password ?? null,
-      controlToken: body.controlToken ? String(body.controlToken) : undefined
+      controlToken: body.controlToken ? String(body.controlToken) : undefined,
+      proxy
     });
     res.json(result);
   } catch (error) {

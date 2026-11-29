@@ -40,6 +40,14 @@ export interface UserRecord {
   emailVerifiedAt: string | null;
   /** Naik setiap logout; JWT dengan versi lama otomatis ditolak. */
   sessionVersion: number;
+  /** Daftar IP/CIDR yang diizinkan. Kosong = semua IP diizinkan. */
+  allowedIps: string[];
+  proxyEnabled: boolean;
+  proxyType: 'socks4' | 'socks5';
+  proxyHost: string | null;
+  proxyPort: number | null;
+  proxyUsername: string | null;
+  proxyPasswordCipher: string | null;
   createdAt: string;
   updatedAt: string;
 }
@@ -55,6 +63,13 @@ export interface PublicUser {
   active: boolean;
   notificationEnabled: boolean;
   emailVerified: boolean;
+  allowedIps: string[];
+  proxyEnabled: boolean;
+  proxyType: 'socks4' | 'socks5';
+  proxyHost: string | null;
+  proxyPort: number | null;
+  proxyUsername: string | null;
+  proxyPasswordSet: boolean;
   createdAt: string;
 }
 

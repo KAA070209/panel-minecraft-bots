@@ -19,6 +19,7 @@ const DEFAULTS = {
   server: { host: 'valoriasmp.id', port: 25565 },
   account: { username: 'jack01' },
   version: null,
+  proxy: { enabled: false, type: 'socks5', host: null, port: null, username: null, password: null },
   join: { spawnTimeoutMs: 90000, autoJoin: true, autoReconnect: true },
   // Saat proses baru dinyalakan, semua fitur dimatikan dulu (stopall). Bot baru
   // bertindak setelah diaktifkan manual, misalnya lewat perintah `forage on`.
@@ -789,6 +790,22 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
         `register.${key} harus string dan memuat "{password}", dapat: ${JSON.stringify(value)}`
       );
     }
+  }
+
+  if (!config.proxy || typeof config.proxy !== 'object') config.proxy = { ...DEFAULTS.proxy };
+  config.proxy.enabled = config.proxy.enabled === true || config.proxy.enabled === '1' || config.proxy.enabled === 'true';
+  config.proxy.type = config.proxy.type === 'socks4' ? 'socks4' : 'socks5';
+  config.proxy.host = config.proxy.host ? String(config.proxy.host).trim() : null;
+  config.proxy.port = config.proxy.port === null || config.proxy.port === undefined || config.proxy.port === ''
+    ? null
+    : Number(config.proxy.port);
+  if (config.proxy.port !== null && (!Number.isInteger(config.proxy.port) || config.proxy.port < 1 || config.proxy.port > 65535)) {
+    throw new Error(`proxy.port tidak valid: ${JSON.stringify(config.proxy.port)}`);
+  }
+  config.proxy.username = config.proxy.username ? String(config.proxy.username) : null;
+  config.proxy.password = config.proxy.password ? String(config.proxy.password) : null;
+  if (config.proxy.enabled && (!config.proxy.host || !config.proxy.port)) {
+    throw new Error('proxy.host dan proxy.port wajib diisi saat proxy.enabled=true');
   }
 
   return config;

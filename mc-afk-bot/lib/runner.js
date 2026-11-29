@@ -106,14 +106,45 @@ function createRunner({ config, logger, onStateChange }) {
   };
 
   function buildOptions() {
-    const { account, server, version } = config;
-    return {
+    const { account, server, version, proxy } = config;
+    const options = {
       host: server.host,
       port: server.port,
       username: account.username,
       version: version || false,
       hideErrors: true
     };
+
+    if (proxy && proxy.enabled && proxy.host && proxy.port) {
+      options.connect = (client) => {
+        let SocksClient;
+        try {
+          ({ SocksClient } = require('socks'));
+        } catch (err) {
+          client.emit('error', new Error(`Modul socks tidak tersedia: ${err.message}`));
+          return;
+        }
+
+        SocksClient.createConnection({
+          proxy: {
+            host: proxy.host,
+            port: Number(proxy.port),
+            type: proxy.type === 'socks4' ? 4 : 5,
+            ...(proxy.username ? { userId: String(proxy.username) } : {}),
+            ...(proxy.password ? { password: String(proxy.password) } : {})
+          },
+          command: 'connect',
+          destination: { host: server.host, port: Number(server.port) }
+        }).then((info) => {
+          client.setSocket(info.socket);
+          client.emit('connect');
+        }).catch((err) => {
+          client.emit('error', err);
+        });
+      };
+    }
+
+    return options;
   }
 
   function clearSpawnTimer() {

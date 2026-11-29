@@ -29,7 +29,8 @@ import {
   PageLoader,
   Select,
   StatCard,
-  StatusBadge
+  StatusBadge,
+  Textarea
 } from '@/components/ui';
 
 const PAGE_SIZE = 5;
@@ -53,6 +54,14 @@ export default function AdminPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editPlan, setEditPlan] = useState('free');
   const [editLimit, setEditLimit] = useState('2');
+  const [editAllowedIps, setEditAllowedIps] = useState('');
+  const [editProxyEnabled, setEditProxyEnabled] = useState(false);
+  const [editProxyType, setEditProxyType] = useState<'socks4' | 'socks5'>('socks5');
+  const [editProxyHost, setEditProxyHost] = useState('');
+  const [editProxyPort, setEditProxyPort] = useState('');
+  const [editProxyUsername, setEditProxyUsername] = useState('');
+  const [editProxyPassword, setEditProxyPassword] = useState('');
+  const [editClearProxyPassword, setEditClearProxyPassword] = useState(false);
   const [logOffset, setLogOffset] = useState(0);
   const [workerOffset, setWorkerOffset] = useState(0);
 
@@ -101,7 +110,19 @@ export default function AdminPage() {
 
   const updateUser = async (
     user: User,
-    patch: { active?: boolean; role?: 'USER' | 'ADMIN'; plan?: string; botLimit?: number }
+    patch: {
+      active?: boolean;
+      role?: 'USER' | 'ADMIN';
+      plan?: string;
+      botLimit?: number;
+      allowedIps?: string[];
+      proxyEnabled?: boolean;
+      proxyType?: 'socks4' | 'socks5';
+      proxyHost?: string | null;
+      proxyPort?: number | null;
+      proxyUsername?: string | null;
+      proxyPassword?: string | null;
+    }
   ) => {
     setBusyId(user.id);
     setError('');
@@ -124,6 +145,14 @@ export default function AdminPage() {
     setEditingUser(user);
     setEditPlan(user.plan);
     setEditLimit(String(user.botLimit));
+    setEditAllowedIps((user.allowedIps || []).join('\n'));
+    setEditProxyEnabled(user.proxyEnabled || false);
+    setEditProxyType(user.proxyType || 'socks5');
+    setEditProxyHost(user.proxyHost || '');
+    setEditProxyPort(user.proxyPort ? String(user.proxyPort) : '');
+    setEditProxyUsername(user.proxyUsername || '');
+    setEditProxyPassword('');
+    setEditClearProxyPassword(false);
   };
 
   const savePlan = async (event: React.FormEvent) => {
@@ -134,15 +163,41 @@ export default function AdminPage() {
       setError('Batas bot harus antara 1 dan 100.');
       return;
     }
+    const allowedIps = editAllowedIps
+      .split(/[\n,]+/)
+      .map((value) => value.trim())
+      .filter(Boolean);
+    const patch: {
+      active?: boolean;
+      role?: 'USER' | 'ADMIN';
+      plan?: string;
+      botLimit?: number;
+      allowedIps?: string[];
+      proxyEnabled?: boolean;
+      proxyType?: 'socks4' | 'socks5';
+      proxyHost?: string | null;
+      proxyPort?: number | null;
+      proxyUsername?: string | null;
+      proxyPassword?: string | null;
+    } = {
+      botLimit: limit,
+      allowedIps,
+      proxyEnabled: editProxyEnabled,
+      proxyType: editProxyType,
+      proxyHost: editProxyHost.trim() || null,
+      proxyPort: editProxyPort.trim() ? Number(editProxyPort) : null,
+      proxyUsername: editProxyUsername.trim() || null
+    };
+    if (editClearProxyPassword) patch.proxyPassword = null;
+    else if (editProxyPassword) patch.proxyPassword = editProxyPassword;
+
     const knownPlan = data?.plans.some((plan) => plan.id === editPlan) ?? false;
     const target = editingUser;
-    const ok = await updateUser(target, {
-      ...(knownPlan ? { plan: editPlan } : {}),
-      botLimit: limit
-    });
+    if (knownPlan) patch.plan = editPlan;
+    const ok = await updateUser(target, patch);
     if (ok) {
       setEditingUser(null);
-      setSuccess(`Paket ${target.name} berhasil diperbarui ke ${planLabel(editPlan)} (${limit} bot).`);
+      setSuccess(`Pengaturan ${target.name} berhasil diperbarui.`);
     }
   };
 
@@ -179,7 +234,7 @@ export default function AdminPage() {
           disabled={busy}
           onClick={() => openPlanEditor(user)}
         >
-          Atur paket
+          Atur user
         </Button>
         <Button
           variant="outline"
@@ -441,7 +496,7 @@ export default function AdminPage() {
       <Modal
         open={Boolean(editingUser)}
         onClose={() => setEditingUser(null)}
-        title={`Atur paket — ${editingUser?.name || ''}`}
+        title={`Atur user — ${editingUser?.name || ''}`}
       >
         <form onSubmit={(event) => void savePlan(event)} className="space-y-5">
           {error ? (
@@ -477,6 +532,85 @@ export default function AdminPage() {
               onChange={(event) => setEditLimit(event.target.value)}
             />
           </Field>
+          <Field
+            label="Whitelist IP"
+            hint="Kosongkan untuk mengizinkan semua IP. Satu IP atau CIDR per baris."
+          >
+            <Textarea
+              value={editAllowedIps}
+              onChange={(event) => setEditAllowedIps(event.target.value)}
+              placeholder={'203.0.113.10\n10.0.0.0/24'}
+              className="min-h-[110px] font-mono text-xs"
+            />
+          </Field>
+
+          <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <p className="text-sm font-medium text-slate-200">Proxy bot</p>
+                <p className="text-xs text-slate-500">Bot user ini akan konek ke server Minecraft lewat proxy.</p>
+              </div>
+              <label className="inline-flex items-center gap-2 text-sm text-slate-300">
+                <input
+                  type="checkbox"
+                  checked={editProxyEnabled}
+                  onChange={(event) => setEditProxyEnabled(event.target.checked)}
+                  className="h-4 w-4 rounded border-white/20 bg-ink-950/70"
+                />
+                Aktifkan
+              </label>
+            </div>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Tipe proxy">
+                <Select value={editProxyType} onChange={(event) => setEditProxyType(event.target.value as 'socks4' | 'socks5')} disabled={!editProxyEnabled}>
+                  <option value="socks5">SOCKS5</option>
+                  <option value="socks4">SOCKS4</option>
+                </Select>
+              </Field>
+              <Field label="Port proxy">
+                <Input type="number" min={1} max={65535} value={editProxyPort} onChange={(event) => setEditProxyPort(event.target.value)} placeholder="1080" disabled={!editProxyEnabled} />
+              </Field>
+            </div>
+
+            <Field label="Host proxy">
+              <Input value={editProxyHost} onChange={(event) => setEditProxyHost(event.target.value)} placeholder="proxy.example.com" disabled={!editProxyEnabled} />
+            </Field>
+
+            <div className="grid gap-4 sm:grid-cols-2">
+              <Field label="Username proxy (opsional)">
+                <Input value={editProxyUsername} onChange={(event) => setEditProxyUsername(event.target.value)} placeholder="username" disabled={!editProxyEnabled} />
+              </Field>
+              <Field label="Password proxy (opsional)" hint={editingUser?.proxyPasswordSet ? 'Password sudah disetel. Isi untuk mengganti.' : undefined}>
+                <Input
+                  type="password"
+                  value={editProxyPassword}
+                  onChange={(event) => {
+                    setEditProxyPassword(event.target.value);
+                    if (event.target.value) setEditClearProxyPassword(false);
+                  }}
+                  placeholder={editingUser?.proxyPasswordSet ? '••••••••' : 'password'}
+                  disabled={!editProxyEnabled || editClearProxyPassword}
+                />
+              </Field>
+            </div>
+
+            {editingUser?.proxyPasswordSet ? (
+              <label className="inline-flex items-center gap-2 text-xs text-slate-400">
+                <input
+                  type="checkbox"
+                  checked={editClearProxyPassword}
+                  onChange={(event) => {
+                    setEditClearProxyPassword(event.target.checked);
+                    if (event.target.checked) setEditProxyPassword('');
+                  }}
+                  disabled={!editProxyEnabled}
+                />
+                Hapus password proxy yang tersimpan
+              </label>
+            ) : null}
+          </div>
+
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setEditingUser(null)}>Batal</Button>
             <Button type="submit" loading={busyId === editingUser?.id}>Simpan</Button>
@@ -484,7 +618,7 @@ export default function AdminPage() {
         </form>
       </Modal>
 
-      <Modal open={Boolean(success)} onClose={() => setSuccess('')} title="Paket diperbarui">
+      <Modal open={Boolean(success)} onClose={() => setSuccess('')} title="Pengaturan diperbarui">
         <div className="space-y-5">
           <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 animate-fade-in">
             {success}

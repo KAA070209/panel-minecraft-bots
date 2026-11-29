@@ -122,6 +122,17 @@ export class BotManager {
     const worker = decision.worker;
     const controlToken = crypto.randomBytes(24).toString('hex');
     const password = decryptSecret(bot.passwordCipher);
+    const proxy =
+      owner.proxyEnabled && owner.proxyHost && owner.proxyPort
+        ? {
+            enabled: true,
+            type: owner.proxyType,
+            host: owner.proxyHost,
+            port: owner.proxyPort,
+            username: owner.proxyUsername || null,
+            password: decryptSecret(owner.proxyPasswordCipher)
+          }
+        : null;
     const payload = {
       botId: bot.id,
       userId: bot.userId,
@@ -132,7 +143,8 @@ export class BotManager {
       authMode: bot.authMode,
       username: bot.username || sanitizeUsername(bot.name),
       password,
-      controlToken
+      controlToken,
+      proxy
     };
 
     await store.updateBot(bot.id, {

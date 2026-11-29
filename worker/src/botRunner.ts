@@ -10,6 +10,15 @@ import { reportLog, reportStatus } from './backend';
 
 type BotStatus = 'CREATED' | 'QUEUED' | 'STARTING' | 'ONLINE' | 'STOPPING' | 'STOPPED' | 'RESTARTING' | 'DISCONNECTED' | 'RECOVERING' | 'ERROR';
 
+interface BotProxyConfig {
+  enabled: boolean;
+  type: 'socks4' | 'socks5';
+  host: string;
+  port: number;
+  username?: string | null;
+  password?: string | null;
+}
+
 interface BotConfig {
   botId: string;
   userId: string;
@@ -21,6 +30,7 @@ interface BotConfig {
   username: string;
   password?: string | null;
   controlToken?: string;
+  proxy?: BotProxyConfig | null;
 }
 
 interface RunningBot {
@@ -206,6 +216,16 @@ export async function startBot(cfg: BotConfig) {
     server: { host: cfg.host, port: cfg.port },
     account: { username: cfg.username },
     version: cfg.minecraftVersion || null,
+    proxy: cfg.proxy?.enabled
+      ? {
+          enabled: true,
+          type: cfg.proxy.type || 'socks5',
+          host: cfg.proxy.host,
+          port: cfg.proxy.port,
+          username: cfg.proxy.username || null,
+          password: cfg.proxy.password || null
+        }
+      : { enabled: false },
     register: {
       enabled: cfg.authMode !== 'microsoft',
       mode: 'auto',

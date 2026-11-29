@@ -3,6 +3,7 @@
 import { Loader2, X, type LucideIcon } from 'lucide-react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes } from 'react';
 import { useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { useLanguage } from '@/components/LanguageProvider';
 import type { BotStatus } from '@/lib/types';
 import { cn, statusLabel, statusTone } from '@/lib/utils';
@@ -219,7 +220,8 @@ export function Modal({
   }, [open, onClose]);
 
   if (!open) return null;
-  return (
+  if (typeof document === 'undefined') return null;
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-black/70 p-4 backdrop-blur-sm animate-fade-in sm:items-center" onClick={onClose}>
       <div className="my-auto max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/10 bg-ink-850 p-5 shadow-panel animate-scale-in sm:p-6" onClick={(e) => e.stopPropagation()}>
         <div className="mb-5 flex items-center justify-between">
@@ -230,7 +232,8 @@ export function Modal({
         </div>
         {children}
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 

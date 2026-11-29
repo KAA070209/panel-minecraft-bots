@@ -5,6 +5,7 @@ import type { DatabaseSync } from 'node:sqlite';
 import type { Pool } from 'pg';
 import { env } from '../config/env';
 import { badRequest, conflict, notFound } from '../lib/errors';
+import { normalizeIpEntry } from '../lib/ip';
 import { DEFAULT_PLAN } from '../lib/plans';
 import type {
   AdminOverview,
@@ -95,6 +96,13 @@ function mapUser(row: Row): UserRecord {
     emailVerified: bool(row.email_verified),
     emailVerifiedAt: row.email_verified_at ? str(row.email_verified_at) : null,
     sessionVersion: num(row.session_version, 0),
+    allowedIps: json<string[]>(row.allowed_ips, []).filter((ip): ip is string => typeof ip === 'string'),
+    proxyEnabled: bool(row.proxy_enabled),
+    proxyType: str(row.proxy_type, 'socks5') === 'socks4' ? 'socks4' : 'socks5',
+    proxyHost: row.proxy_host ? str(row.proxy_host) : null,
+    proxyPort: row.proxy_port === null || row.proxy_port === undefined ? null : num(row.proxy_port),
+    proxyUsername: row.proxy_username ? str(row.proxy_username) : null,
+    proxyPasswordCipher: row.proxy_password_cipher ? str(row.proxy_password_cipher) : null,
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at)
   };
@@ -357,6 +365,60 @@ async function migrateSessionVersion(): Promise<void> {
   }
 }
 
+/** Whitelist IP per user. Kosong = semua IP diizinkan. */
+async function migrateAllowedIps(): Promise<void> {
+  if (pool) {
+    const table = await pool.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users' LIMIT 1"
+    );
+    if (!table.rows.length) return;
+    const column = await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'allowed_ips' LIMIT 1"
+    );
+    if (!column.rows.length) {
+      await pool.query("ALTER TABLE users ADD COLUMN allowed_ips TEXT NOT NULL DEFAULT '[]'");
+    }
+    return;
+  }
+  if (!sqlite) return;
+  const columns = sqlite.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'allowed_ips')) {
+    sqlite.exec("ALTER TABLE users ADD COLUMN allowed_ips TEXT NOT NULL DEFAULT '[]'");
+  }
+}
+
+/** Proxy per user untuk koneksi bot ke server Minecraft. */
+async function migrateProxyConfig(): Promise<void> {
+  const columns = [
+    { name: 'proxy_enabled', sql: 'ALTER TABLE users ADD COLUMN proxy_enabled INTEGER NOT NULL DEFAULT 0' },
+    { name: 'proxy_type', sql: "ALTER TABLE users ADD COLUMN proxy_type TEXT NOT NULL DEFAULT 'socks5'" },
+    { name: 'proxy_host', sql: 'ALTER TABLE users ADD COLUMN proxy_host TEXT' },
+    { name: 'proxy_port', sql: 'ALTER TABLE users ADD COLUMN proxy_port INTEGER' },
+    { name: 'proxy_username', sql: 'ALTER TABLE users ADD COLUMN proxy_username TEXT' },
+    { name: 'proxy_password_cipher', sql: 'ALTER TABLE users ADD COLUMN proxy_password_cipher TEXT' }
+  ];
+
+  if (pool) {
+    const table = await pool.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users' LIMIT 1"
+    );
+    if (!table.rows.length) return;
+    for (const column of columns) {
+      const exists = await pool.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = $1 LIMIT 1",
+        [column.name]
+      );
+      if (!exists.rows.length) await pool.query(column.sql);
+    }
+    return;
+  }
+  if (!sqlite) return;
+  const existing = sqlite.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  for (const column of columns) {
+    if (!existing.some((item) => item.name === column.name)) sqlite.exec(column.sql);
+  }
+}
+
 /** Tabel pendaftaran pending dipakai sebelum user dibuat setelah verifikasi OTP. */
 async function migratePendingRegistrations(): Promise<void> {
   const schema = `
@@ -533,6 +595,8 @@ export const store = {
     await migratePlanSelection();
     await migrateEmailVerification();
     await migrateSessionVersion();
+    await migrateAllowedIps();
+    await migrateProxyConfig();
     await migratePendingRegistrations();
     await migrateOrders();
     await migrateDuitkuPaymentFields();
@@ -568,14 +632,16 @@ export const store = {
     planSelected?: boolean;
     emailVerified?: boolean;
     emailVerifiedAt?: string | null;
+    allowedIps?: string[];
   }): Promise<UserRecord> {
     const existing = await this.findUserByEmail(input.email);
     if (existing) throw conflict('Email sudah terdaftar', 'EMAIL_TAKEN');
     const now = new Date().toISOString();
     const id = crypto.randomUUID();
+    const allowedIps = [...new Set((input.allowedIps ?? []).map((value) => normalizeIpEntry(String(value))).filter(Boolean))];
     await exec(
-      `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, plan_selected, active, notification_enabled, email_verified, email_verified_at, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, ?, ?)`,
+      `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, plan_selected, active, notification_enabled, email_verified, email_verified_at, session_version, allowed_ips, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0, ?, ?, ?)`,
       [
         id,
         input.name,
@@ -587,6 +653,7 @@ export const store = {
         input.planSelected ? 1 : 0,
         input.emailVerified ? 1 : 0,
         input.emailVerifiedAt || null,
+        JSON.stringify(allowedIps),
         now,
         now
       ]
@@ -605,6 +672,52 @@ export const store = {
       if (taken && taken.id !== id) throw conflict('Email sudah dipakai user lain', 'EMAIL_TAKEN');
       patch.email = String(patch.email).toLowerCase();
     }
+    if (patch.allowedIps !== undefined && patch.allowed_ips === undefined) {
+      patch.allowed_ips = patch.allowedIps;
+    }
+    if (Array.isArray(patch.allowed_ips)) {
+      const normalized = [...new Set(patch.allowed_ips.map((value) => normalizeIpEntry(String(value))).filter(Boolean))];
+      patch.allowed_ips = JSON.stringify(normalized);
+    }
+    if (patch.notificationEnabled !== undefined && patch.notification_enabled === undefined) {
+      patch.notification_enabled = patch.notificationEnabled;
+    }
+    if (patch.planSelected !== undefined && patch.plan_selected === undefined) {
+      patch.plan_selected = patch.planSelected;
+    }
+    if (patch.botLimit !== undefined && patch.bot_limit === undefined) {
+      patch.bot_limit = patch.botLimit;
+    }
+    if (patch.emailVerified !== undefined && patch.email_verified === undefined) {
+      patch.email_verified = patch.emailVerified;
+    }
+    if (patch.emailVerifiedAt !== undefined && patch.email_verified_at === undefined) {
+      patch.email_verified_at = patch.emailVerifiedAt;
+    }
+    if (patch.sessionVersion !== undefined && patch.session_version === undefined) {
+      patch.session_version = patch.sessionVersion;
+    }
+    if (patch.passwordHash !== undefined && patch.password_hash === undefined) {
+      patch.password_hash = patch.passwordHash;
+    }
+    if (patch.proxyEnabled !== undefined && patch.proxy_enabled === undefined) {
+      patch.proxy_enabled = patch.proxyEnabled;
+    }
+    if (patch.proxyType !== undefined && patch.proxy_type === undefined) {
+      patch.proxy_type = patch.proxyType;
+    }
+    if (patch.proxyHost !== undefined && patch.proxy_host === undefined) {
+      patch.proxy_host = patch.proxyHost;
+    }
+    if (patch.proxyPort !== undefined && patch.proxy_port === undefined) {
+      patch.proxy_port = patch.proxyPort;
+    }
+    if (patch.proxyUsername !== undefined && patch.proxy_username === undefined) {
+      patch.proxy_username = patch.proxyUsername;
+    }
+    if (patch.proxyPasswordCipher !== undefined && patch.proxy_password_cipher === undefined) {
+      patch.proxy_password_cipher = patch.proxyPasswordCipher;
+    }
     await buildUpdate('users', id, patch, [
       'name',
       'email',
@@ -617,7 +730,14 @@ export const store = {
       'notification_enabled',
       'email_verified',
       'email_verified_at',
-      'session_version'
+      'session_version',
+      'allowed_ips',
+      'proxy_enabled',
+      'proxy_type',
+      'proxy_host',
+      'proxy_port',
+      'proxy_username',
+      'proxy_password_cipher'
     ]);
     return this.findUserById(id);
   },

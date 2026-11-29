@@ -2,6 +2,7 @@ import type { Server } from 'node:http';
 import { isSessionValid, parseCookies, verifyToken } from '../lib/auth';
 import { env } from '../config/env';
 import { store } from '../db/store';
+import { getClientIp, isIpAllowed } from '../lib/ip';
 import { WebSocket, WebSocketServer } from 'ws';
 
 class RealtimeGateway {
@@ -35,6 +36,11 @@ class RealtimeGateway {
       void store.findUserById(payload.sub).then((user) => {
         if (!user || !user.active || !isSessionValid(payload, user.sessionVersion)) {
           socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n');
+          socket.destroy();
+          return;
+        }
+        if (!isIpAllowed(user.allowedIps, getClientIp(request))) {
+          socket.write('HTTP/1.1 403 Forbidden\r\n\r\n');
           socket.destroy();
           return;
         }

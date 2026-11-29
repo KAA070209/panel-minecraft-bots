@@ -20,6 +20,13 @@ export interface User {
   active: boolean;
   notificationEnabled: boolean;
   emailVerified: boolean;
+  allowedIps: string[];
+  proxyEnabled: boolean;
+  proxyType: 'socks4' | 'socks5';
+  proxyHost: string | null;
+  proxyPort: number | null;
+  proxyUsername: string | null;
+  proxyPasswordSet: boolean;
   createdAt: string;
 }
 

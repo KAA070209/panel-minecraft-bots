@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isValidIpOrCidr } from './ip';
 import { PLAN_IDS } from './plans';
 
 export const MINECRAFT_VERSIONS = [
@@ -73,10 +74,28 @@ export const resetPasswordSchema = z
     path: ['confirmPassword']
   });
 
+const allowedIpsSchema = z
+  .array(z.string().trim().min(1, 'IP tidak boleh kosong').max(64))
+  .max(50, 'Maksimal 50 IP whitelist')
+  .refine((ips) => ips.every((ip) => isValidIpOrCidr(ip)), {
+    message: 'Setiap entri harus IP atau CIDR yang valid (contoh: 203.0.113.10 atau 10.0.0.0/24)'
+  });
+
+const proxyFields = {
+  proxyEnabled: z.boolean().optional(),
+  proxyType: z.enum(['socks4', 'socks5']).optional(),
+  proxyHost: z.string().trim().max(253).regex(/^[A-Za-z0-9._:-]+$/, 'Host proxy tidak valid').nullable().optional(),
+  proxyPort: z.coerce.number().int().min(1).max(65535).nullable().optional(),
+  proxyUsername: z.string().trim().max(128).nullable().optional(),
+  proxyPassword: z.string().max(256).nullable().optional()
+};
+
 export const profileSchema = z.object({
   name: z.string().trim().min(3).max(40).optional(),
   email: z.string().trim().toLowerCase().email('Email tidak valid').optional(),
-  notificationEnabled: z.boolean().optional()
+  notificationEnabled: z.boolean().optional(),
+  allowedIps: allowedIpsSchema.optional(),
+  ...proxyFields
 });
 
 export const passwordSchema = z
@@ -133,7 +152,9 @@ export const adminUserSchema = z.object({
   active: z.boolean().optional(),
   role: z.enum(['USER', 'ADMIN']).optional(),
   botLimit: z.coerce.number().int().min(1).max(100).optional(),
-  plan: z.enum(PLAN_IDS).optional()
+  plan: z.enum(PLAN_IDS).optional(),
+  allowedIps: allowedIpsSchema.optional(),
+  ...proxyFields
 });
 
 export const workerRegisterSchema = z.object({

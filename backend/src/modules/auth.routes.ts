@@ -5,8 +5,10 @@ import type { BotManager } from '../bots/BotManager';
 import { env } from '../config/env';
 import { store } from '../db/store';
 import { clearAuthCookie, isSessionValid, requireAuth, setAuthCookie, signToken, tokenFromRequest, verifyToken } from '../lib/auth';
+import { encryptSecret } from '../lib/crypto';
 import { realtime } from '../realtime/ws';
 import { asyncHandler, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
+import { getClientIp, isIpAllowed } from '../lib/ip';
 import { parseBody } from '../lib/http';
 import { dispatchOtpEmail } from '../lib/mailer';
 import { publicUser } from '../lib/views';
@@ -452,6 +454,9 @@ export function createAuthRoutes(manager: BotManager): Router {
         throw forbidden('Email belum diverifikasi. Silakan masukkan kode OTP.', 'EMAIL_NOT_VERIFIED');
       }
       if (!user.active) throw badRequest('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
+      if (!isIpAllowed(user.allowedIps, getClientIp(req))) {
+        throw forbidden('Akses dari IP ini tidak diizinkan', 'IP_NOT_ALLOWED');
+      }
       const token = signToken(user.id, user.role, user.sessionVersion);
       setAuthCookie(res, token);
       res.json({ user: publicUser(user), token });
@@ -486,7 +491,22 @@ export function createAuthRoutes(manager: BotManager): Router {
     requireAuth,
     asyncHandler(async (req: AuthedRequest, res) => {
       const input = parseBody(profileSchema, req.body);
-      const user = await store.updateUser(req.user!.id, input as Record<string, unknown>);
+      const patch: Record<string, unknown> = { ...input };
+
+      if (input.proxyPassword !== undefined) {
+        delete patch.proxyPassword;
+        const value = input.proxyPassword;
+        patch.proxy_password_cipher = value && String(value).length > 0 ? encryptSecret(String(value)) : null;
+      }
+
+      const proxyEnabled = input.proxyEnabled ?? req.user!.proxyEnabled;
+      const proxyHost = input.proxyHost !== undefined ? input.proxyHost : req.user!.proxyHost;
+      const proxyPort = input.proxyPort !== undefined ? input.proxyPort : req.user!.proxyPort;
+      if (proxyEnabled && (!proxyHost || !proxyPort)) {
+        throw badRequest('Host dan port proxy wajib diisi saat proxy diaktifkan', 'PROXY_CONFIG_REQUIRED');
+      }
+
+      const user = await store.updateUser(req.user!.id, patch);
       if (!user) throw notFound('User tidak ditemukan');
       res.json({ user: publicUser(user) });
     })

@@ -3,6 +3,7 @@ import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
 import { store } from '../db/store';
 import { forbidden, unauthorized } from './errors';
+import { getClientIp, isIpAllowed } from './ip';
 import { publicUser } from './views';
 import type { AuthedRequest, PublicUser } from '../types';
 
@@ -87,6 +88,9 @@ export async function requireAuth(req: AuthedRequest, _res: Response, next: Next
     }
     if (!user.active) throw forbidden('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
     if (!user.emailVerified) throw forbidden('Email belum diverifikasi', 'EMAIL_NOT_VERIFIED');
+    if (!isIpAllowed(user.allowedIps, getClientIp(req))) {
+      throw forbidden('Akses dari IP ini tidak diizinkan', 'IP_NOT_ALLOWED');
+    }
     req.user = publicUser(user);
     next();
   } catch (error) {

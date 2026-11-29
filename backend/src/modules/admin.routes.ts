@@ -2,6 +2,7 @@ import { Router } from 'express';
 import type { BotManager } from '../bots/BotManager';
 import { store } from '../db/store';
 import { requireAdmin, requireAuth } from '../lib/auth';
+import { encryptSecret } from '../lib/crypto';
 import { asyncHandler, badRequest, notFound } from '../lib/errors';
 import { parseBody } from '../lib/http';
 import { getPlan } from '../lib/plans';
@@ -41,6 +42,26 @@ export function createAdminRoutes(manager: BotManager): Router {
         if (input.botLimit === undefined && plan) patch.bot_limit = plan.botLimit;
       }
       if (input.botLimit !== undefined) patch.bot_limit = input.botLimit;
+      if (input.allowedIps !== undefined) patch.allowed_ips = input.allowedIps;
+      if (input.proxyEnabled !== undefined) patch.proxy_enabled = input.proxyEnabled;
+      if (input.proxyType !== undefined) patch.proxy_type = input.proxyType;
+      if (input.proxyHost !== undefined) patch.proxy_host = input.proxyHost;
+      if (input.proxyPort !== undefined) patch.proxy_port = input.proxyPort;
+      if (input.proxyUsername !== undefined) patch.proxy_username = input.proxyUsername;
+      if (input.proxyPassword !== undefined) {
+        const value = input.proxyPassword;
+        patch.proxy_password_cipher = value && String(value).length > 0 ? encryptSecret(String(value)) : null;
+      }
+
+      const target = await store.findUserById(req.params.id);
+      if (!target) throw notFound('User tidak ditemukan');
+      const proxyEnabled = input.proxyEnabled ?? target.proxyEnabled;
+      const proxyHost = input.proxyHost !== undefined ? input.proxyHost : target.proxyHost;
+      const proxyPort = input.proxyPort !== undefined ? input.proxyPort : target.proxyPort;
+      if (proxyEnabled && (!proxyHost || !proxyPort)) {
+        throw badRequest('Host dan port proxy wajib diisi saat proxy diaktifkan', 'PROXY_CONFIG_REQUIRED');
+      }
+
       const user = await store.updateUser(req.params.id, patch);
       if (!user) throw notFound('User tidak ditemukan');
 

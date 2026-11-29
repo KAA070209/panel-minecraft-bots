@@ -23,6 +23,13 @@ model User {
   emailVerified   Boolean                 @default(false) @map("email_verified")
   emailVerifiedAt DateTime?               @map("email_verified_at")
   sessionVersion  Int                     @default(0) @map("session_version")
+  allowedIps      String                  @default("[]") @map("allowed_ips")
+  proxyEnabled    Boolean                 @default(false) @map("proxy_enabled")
+  proxyType       String                  @default("socks5") @map("proxy_type")
+  proxyHost       String?                 @map("proxy_host")
+  proxyPort       Int?                    @map("proxy_port")
+  proxyUsername   String?                 @map("proxy_username")
+  proxyPasswordCipher String?             @map("proxy_password_cipher")
   createdAt       DateTime                @default(now()) @map("created_at")
   updatedAt       DateTime                @updatedAt @map("updated_at")
   bots            Bot[]

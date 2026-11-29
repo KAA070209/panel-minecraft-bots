@@ -12,6 +12,13 @@ export function publicUser(user: UserRecord): PublicUser {
     active: user.active,
     notificationEnabled: user.notificationEnabled,
     emailVerified: user.emailVerified,
+    allowedIps: user.allowedIps,
+    proxyEnabled: user.proxyEnabled,
+    proxyType: user.proxyType,
+    proxyHost: user.proxyHost,
+    proxyPort: user.proxyPort,
+    proxyUsername: user.proxyUsername,
+    proxyPasswordSet: Boolean(user.proxyPasswordCipher),
     createdAt: user.createdAt
   };
 }
