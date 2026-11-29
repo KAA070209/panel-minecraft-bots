@@ -1,0 +1,16 @@
+node_modules/
+logs/
+session.json
+sessions/
+.auth-cache/
+nmp-cache/
+*.log
+profiles.local.json
+discord-bot/.env
+
+# Token API dan setting lokal - jangan ikut ter-commit.
+.env.local
+
+# Berisi password akun Minecraft - jangan pernah masuk git.
+profiles.json
+MC_PROFILES_JSON.txt
