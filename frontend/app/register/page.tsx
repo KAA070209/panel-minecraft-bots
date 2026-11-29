@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ArrowRight, AtSign, Bot, Check, Mail, ShieldCheck, User, Zap } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -22,8 +21,7 @@ import { afterAuthPath } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
 export default function RegisterPage() {
-  const router = useRouter();
-  const { register, verifyEmail, resendVerification, user, loading } = useAuth();
+  const { register, verifyEmail, resendVerification, user, loading, navigate } = useAuth();
   const { language } = useLanguage();
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
@@ -39,8 +37,8 @@ export default function RegisterPage() {
   const [resending, setResending] = useState(false);
 
   useEffect(() => {
-    if (!loading && user) router.replace(afterAuthPath(user));
-  }, [loading, user, router]);
+    if (!loading && user && !submitting) navigate(afterAuthPath(user));
+  }, [loading, user, submitting, navigate]);
 
   const strengthChecks = [
     password.length >= 8,
@@ -89,13 +87,15 @@ export default function RegisterPage() {
       return;
     }
     setSubmitting(true);
+    let success = false;
     try {
       const verifiedUser = await verifyEmail({ email: pendingEmail, code: normalizedOtp });
-      router.replace(afterAuthPath(verifiedUser));
+      success = true;
+      navigate(afterAuthPath(verifiedUser));
     } catch (err) {
       setError(err instanceof Error ? err.message : (language === 'id' ? 'Kode OTP tidak valid.' : 'Invalid OTP code.'));
     } finally {
-      setSubmitting(false);
+      if (!success) setSubmitting(false);
     }
   };
 

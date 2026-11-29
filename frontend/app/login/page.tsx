@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { ArrowRight, AtSign, Box, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -24,8 +23,7 @@ import {
 import { afterAuthPath } from '@/lib/plans';
 
 export default function LoginPage() {
-  const router = useRouter();
-  const { login, verifyEmail, resendVerification, user, loading } = useAuth();
+  const { login, verifyEmail, resendVerification, user, loading, navigate } = useAuth();
   const { language } = useLanguage();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
@@ -37,19 +35,23 @@ export default function LoginPage() {
   const [otp, setOtp] = useState('');
   const [resending, setResending] = useState(false);
 
+  const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
+  const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/dashboard';
+
   useEffect(() => {
-    if (!loading && user) router.replace(afterAuthPath(user));
-  }, [loading, user, router]);
+    if (!loading && user && !submitting) navigate(afterAuthPath(user, safeNext));
+  }, [loading, user, submitting, safeNext, navigate]);
 
   const submit = async (event: React.FormEvent) => {
     event.preventDefault();
     setError('');
     setNotice('');
     setSubmitting(true);
+    let success = false;
     try {
       const loggedIn = await login(email, password);
-      const next = new URLSearchParams(window.location.search).get('next');
-      router.replace(afterAuthPath(loggedIn, next && next.startsWith('/') ? next : '/dashboard'));
+      success = true;
+      navigate(afterAuthPath(loggedIn, safeNext));
     } catch (err) {
       if (err instanceof ApiError && err.code === 'EMAIL_NOT_VERIFIED') {
         setNeedsVerification(true);
@@ -63,7 +65,7 @@ export default function LoginPage() {
         setError(err instanceof Error ? err.message : (language === 'id' ? 'Gagal masuk. Coba lagi.' : 'Failed to sign in. Please try again.'));
       }
     } finally {
-      setSubmitting(false);
+      if (!success) setSubmitting(false);
     }
   };
 
@@ -77,14 +79,15 @@ export default function LoginPage() {
       return;
     }
     setSubmitting(true);
+    let success = false;
     try {
       const verifiedUser = await verifyEmail({ email, code: normalizedOtp });
-      const next = new URLSearchParams(window.location.search).get('next');
-      router.replace(afterAuthPath(verifiedUser, next && next.startsWith('/') ? next : '/dashboard'));
+      success = true;
+      navigate(afterAuthPath(verifiedUser, safeNext));
     } catch (err) {
       setError(err instanceof Error ? err.message : (language === 'id' ? 'Kode OTP tidak valid.' : 'Invalid OTP code.'));
     } finally {
-      setSubmitting(false);
+      if (!success) setSubmitting(false);
     }
   };
 

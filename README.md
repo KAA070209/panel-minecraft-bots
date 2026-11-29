@@ -335,6 +335,8 @@ Batas resource container diatur di `docker-compose.yml` (`cpus` dan `mem_limit` 
 
 **WebSocket tidak tersambung.** Pastikan cookie `mbp_token` terkirim ke origin backend dan `CORS_ORIGIN` mencakup alamat frontend. Gateway menolak koneksi tanpa token yang valid.
 
+**Login berhasil tapi halaman kembali ke `/login` (loading terus / stuck).** Ini terjadi kalau frontend dan backend di-deploy sebagai dua service/domain berbeda (mis. dua app Railway): cookie sesi httpOnly milik backend tidak tersedia di origin frontend, sehingga guard lama di `middleware.ts` membuat redirect loop. Guard sekarang ada di `AuthProvider` lewat `/api/auth/me` (middleware lama sudah dihapus). Pastikan `NEXT_PUBLIC_API_URL` di frontend sudah di-build dengan URL backend publik dan `CORS_ORIGIN` di backend mencantumkan URL frontend (https), lalu rebuild frontend setelah mengubahnya.
+
 **Bot gagal start dengan `WORKER_MISSING`.** Pastikan folder `mc-afk-bot` dan `index.js` tersedia di path yang ditentukan `BOT_WORKER_DIR`.
 
 **Bot gagal start dengan `MICROSOFT_UNSUPPORTED`.** Ganti mode login menjadi `offline` dan pastikan server mengizinkan koneksi offline.

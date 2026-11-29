@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { usePathname, useRouter } from 'next/navigation';
+import { usePathname } from 'next/navigation';
 import {
   Bot,
   ChevronRight,
@@ -22,7 +22,6 @@ import {
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import { LiveClock } from '@/components/Live';
-import { Spinner } from '@/components/ui';
 import { planLabel } from '@/lib/plans';
 import { cn } from '@/lib/utils';
 
@@ -51,29 +50,35 @@ function pageTitle(pathname: string, language: 'id' | 'en'): string {
 }
 
 export function DashboardShell({ children }: { children: React.ReactNode }) {
-  const { user, loading, logout } = useAuth();
+  const { user, loading, logout, navigate } = useAuth();
   const { language, setLanguage } = useLanguage();
   const pathname = usePathname();
-  const router = useRouter();
   const [mobileOpen, setMobileOpen] = useState(false);
   const [loggingOut, setLoggingOut] = useState(false);
 
+  // Guard dilakukan di client karena cookie sesi httpOnly milik backend tidak
+  // dikirim ke origin frontend saat keduanya beda domain (mis. dua service Railway).
   useEffect(() => {
-    if (!loading && !user) {
-      router.replace('/login');
+    if (loading) return;
+    if (!user) {
+      navigate('/login');
       return;
     }
-    if (!loading && user && !user.planSelected && pathname !== '/dashboard/plans') {
-      router.replace(`/dashboard/plans?next=${encodeURIComponent(pathname)}`);
+    if (pathname.startsWith('/admin') && user.role !== 'ADMIN') {
+      navigate('/dashboard');
+      return;
     }
-  }, [loading, user, pathname, router]);
+    if (!user.planSelected && pathname !== '/dashboard/plans') {
+      navigate(`/dashboard/plans?next=${encodeURIComponent(pathname)}`);
+    }
+  }, [loading, user, pathname, navigate]);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  if (loading) return <Spinner label={language === 'id' ? 'Menyiapkan dashboard...' : 'Preparing dashboard...'} />;
-  if (!user) return null;
+  // Loading screen full-page ditampilkan AuthProvider untuk rute terlindungi.
+  if (loading || !user) return null;
 
   const links = [...getNavigation(language)];
   if (user.role === 'ADMIN') links.push({ href: '/admin', label: 'Admin Panel', icon: ShieldCheck });
@@ -81,7 +86,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   const doLogout = async () => {
     setLoggingOut(true);
     await logout();
-    router.replace('/login');
+    navigate('/login');
   };
 
   const sidebar = (

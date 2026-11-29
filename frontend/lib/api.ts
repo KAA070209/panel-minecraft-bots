@@ -19,15 +19,24 @@ interface ApiOptions extends Omit<RequestInit, 'body'> {
 
 export async function api<T>(path: string, options: ApiOptions = {}): Promise<T> {
   const { body, headers, ...rest } = options;
-  const response = await fetch(`${API_URL}${path}`, {
-    ...rest,
-    credentials: 'include',
-    headers: {
-      ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
-      ...(headers as Record<string, string> | undefined)
-    },
-    body: body === undefined ? undefined : JSON.stringify(body)
-  });
+  let response: Response;
+  try {
+    response = await fetch(`${API_URL}${path}`, {
+      ...rest,
+      credentials: 'include',
+      headers: {
+        ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
+        ...(headers as Record<string, string> | undefined)
+      },
+      body: body === undefined ? undefined : JSON.stringify(body)
+    });
+  } catch {
+    throw new ApiError(
+      'Tidak dapat terhubung ke server. Periksa NEXT_PUBLIC_API_URL dan coba lagi.',
+      0,
+      'NETWORK_ERROR'
+    );
+  }
 
   const data = (await response.json().catch(() => ({}))) as T & {
     error?: string;

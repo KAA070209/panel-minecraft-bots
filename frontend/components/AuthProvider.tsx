@@ -1,6 +1,9 @@
 'use client';
 
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
+import { usePathname, useRouter } from 'next/navigation';
+import { AuthLoadingScreen } from '@/components/AuthLoadingScreen';
+import { useLanguage } from '@/components/LanguageProvider';
 import { api, ApiError } from '@/lib/api';
 import type { User } from '@/lib/types';
 
@@ -22,13 +25,26 @@ interface AuthContextValue {
   resendVerification: (email: string) => Promise<{ ok: boolean; expiresInMinutes?: number; alreadyVerified?: boolean }>;
   logout: () => Promise<void>;
   setUser: (user: User | null) => void;
+  /** Navigasi yang menampilkan loading screen sampai halaman tujuan siap. */
+  navigate: (path: string) => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
+const PROTECTED_PREFIXES = ['/dashboard', '/admin'];
+
+function isProtectedPath(pathname: string): boolean {
+  return PROTECTED_PREFIXES.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const { language } = useLanguage();
   const [user, setUser] = useState<User | null>(null);
   const [loading, setLoading] = useState(true);
+  const [redirecting, setRedirecting] = useState(false);
+  const targetPath = useRef<string | null>(null);
 
   const refresh = useCallback(async () => {
     try {
@@ -46,6 +62,34 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  const navigate = useCallback(
+    (path: string) => {
+      targetPath.current = path.split('?')[0] || '/';
+      setRedirecting(true);
+      router.replace(path);
+    },
+    [router]
+  );
+
+  useEffect(() => {
+    if (!redirecting || pathname !== targetPath.current) return;
+    const id = window.setTimeout(() => {
+      setRedirecting(false);
+      targetPath.current = null;
+    }, 450);
+    return () => window.clearTimeout(id);
+  }, [pathname, redirecting]);
+
+  useEffect(() => {
+    if (!redirecting) return;
+    // Pengaman: jangan biarkan loading screen mengunci UI bila navigasi gagal.
+    const id = window.setTimeout(() => {
+      setRedirecting(false);
+      targetPath.current = null;
+    }, 12_000);
+    return () => window.clearTimeout(id);
+  }, [redirecting]);
 
   const login = useCallback(async (email: string, password: string) => {
     const data = await api<{ user: User }>('/api/auth/login', {
@@ -83,11 +127,25 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const value = useMemo(
-    () => ({ user, loading, refresh, login, register, verifyEmail, resendVerification, logout, setUser }),
-    [user, loading, refresh, login, register, verifyEmail, resendVerification, logout]
+    () => ({ user, loading, refresh, login, register, verifyEmail, resendVerification, logout, setUser, navigate }),
+    [user, loading, refresh, login, register, verifyEmail, resendVerification, logout, navigate]
   );
 
-  return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
+  const showLoading = redirecting || (loading && isProtectedPath(pathname));
+  const loadingLabel = redirecting
+    ? language === 'id'
+      ? 'Membuka panel...'
+      : 'Opening your panel...'
+    : language === 'id'
+      ? 'Memeriksa sesi login...'
+      : 'Checking your session...';
+
+  return (
+    <AuthContext.Provider value={value}>
+      {children}
+      {showLoading ? <AuthLoadingScreen label={loadingLabel} /> : null}
+    </AuthContext.Provider>
+  );
 }
 
 export function useAuth(): AuthContextValue {
