@@ -68,6 +68,7 @@ export default function AdminPage() {
   const [editProxyUsername, setEditProxyUsername] = useState('');
   const [editProxyPassword, setEditProxyPassword] = useState('');
   const [editClearProxyPassword, setEditClearProxyPassword] = useState(false);
+  const [editProxyPoolId, setEditProxyPoolId] = useState('');
   const [logOffset, setLogOffset] = useState(0);
   const [workerOffset, setWorkerOffset] = useState(0);
   const [proxyType, setProxyType] = useState<'socks4' | 'socks5'>('socks5');
@@ -169,6 +170,7 @@ export default function AdminPage() {
     setEditProxyUsername(user.proxyUsername || '');
     setEditProxyPassword('');
     setEditClearProxyPassword(false);
+    setEditProxyPoolId(data?.proxies.find((p) => p.assignedUserId === user.id)?.id || '');
   };
 
   const fillMyIp = async () => {
@@ -286,38 +288,48 @@ export default function AdminPage() {
       .split(/[\n,]+/)
       .map((value) => value.trim())
       .filter(Boolean);
-    const patch: {
-      active?: boolean;
-      role?: 'USER' | 'ADMIN';
-      plan?: string;
-      botLimit?: number;
-      allowedIps?: string[];
-      proxyEnabled?: boolean;
-      proxyType?: 'socks4' | 'socks5';
-      proxyHost?: string | null;
-      proxyPort?: number | null;
-      proxyUsername?: string | null;
-      proxyPassword?: string | null;
-    } = {
+    const patch: Record<string, unknown> = {
       botLimit: limit,
-      allowedIps,
-      proxyEnabled: editProxyEnabled,
-      proxyType: editProxyType,
-      proxyHost: editProxyHost.trim() || null,
-      proxyPort: editProxyPort.trim() ? Number(editProxyPort) : null,
-      proxyUsername: editProxyUsername.trim() || null
+      allowedIps
     };
-    if (editClearProxyPassword) patch.proxyPassword = null;
-    else if (editProxyPassword) patch.proxyPassword = editProxyPassword;
 
     const knownPlan = data?.plans.some((plan) => plan.id === editPlan) ?? false;
-    const target = editingUser;
     if (knownPlan) patch.plan = editPlan;
-    const ok = await updateUser(target, patch);
-    if (ok) {
-      setEditingUser(null);
-      setSuccess(`Pengaturan ${target.name} berhasil diperbarui.`);
+
+    if (editProxyPoolId) {
+      // proxy akan di-assign dari pool; jangan kirim proxy manual agar pool assignment tidak terlepas
+    } else {
+      patch.proxyEnabled = editProxyEnabled;
+      patch.proxyType = editProxyType;
+      patch.proxyHost = editProxyHost.trim() || null;
+      patch.proxyPort = editProxyPort.trim() ? Number(editProxyPort) : null;
+      patch.proxyUsername = editProxyUsername.trim() || null;
+      if (editClearProxyPassword) patch.proxyPassword = null;
+      else if (editProxyPassword) patch.proxyPassword = editProxyPassword;
     }
+
+    const ok = await updateUser(editingUser, patch);
+    if (!ok) return;
+
+    if (editProxyPoolId) {
+      setBusyId(editingUser.id);
+      try {
+        await apiFetch(`/api/admin/proxy-pool/${editProxyPoolId}`, {
+          method: 'PATCH',
+          body: { assignedUserId: editingUser.id }
+        });
+        await load();
+      } catch (err) {
+        setError(err instanceof Error ? err.message : 'Gagal assign proxy pool.');
+        setBusyId(null);
+        return;
+      } finally {
+        setBusyId(null);
+      }
+    }
+
+    setEditingUser(null);
+    setSuccess(`Pengaturan ${editingUser.name} berhasil diperbarui.`);
   };
 
   const controlBot = async (id: string, action: 'start' | 'stop' | 'restart') => {
@@ -421,6 +433,7 @@ export default function AdminPage() {
                         <p className="truncate font-medium text-white">{user.name}</p>
                         <p className="truncate text-xs text-slate-500">{user.email}</p>
                         <p className="truncate text-xs text-slate-600">IP: {user.lastIp || '-'}</p>
+                        <p className="truncate text-xs text-slate-600">Proxy: {user.proxyEnabled && user.proxyHost ? `${user.proxyHost}:${user.proxyPort}` : '-'}</p>
                       </div>
                       <span
                         className={`shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold ${
@@ -463,6 +476,7 @@ export default function AdminPage() {
                           <p className="font-medium text-white">{user.name}</p>
                           <p className="text-xs text-slate-500">{user.email}</p>
                           <p className="text-xs text-slate-600">IP: {user.lastIp || '-'}</p>
+                          <p className="text-xs text-slate-600">Proxy: {user.proxyEnabled && user.proxyHost ? `${user.proxyHost}:${user.proxyPort}` : '-'}</p>
                         </td>
                         <td className="px-5 py-4">
                           <span
@@ -782,6 +796,33 @@ export default function AdminPage() {
                 Aktifkan
               </label>
             </div>
+
+            <Field label="Pilih dari Proxy Pool" hint="Pilih proxy pool untuk di-assign ke user ini, atau kosongkan untuk atur manual.">
+              <Select
+                value={editProxyPoolId}
+                onChange={(event) => {
+                  const id = event.target.value;
+                  setEditProxyPoolId(id);
+                  const selected = data?.proxies.find((p) => p.id === id);
+                  if (selected) {
+                    setEditProxyEnabled(true);
+                    setEditProxyType(selected.type);
+                    setEditProxyHost(selected.host);
+                    setEditProxyPort(String(selected.port));
+                    setEditProxyUsername(selected.username || '');
+                    setEditProxyPassword('');
+                    setEditClearProxyPassword(false);
+                  }
+                }}
+              >
+                <option value="">— Manual / tidak dari pool —</option>
+                {(data?.proxies || []).map((p) => (
+                  <option key={p.id} value={p.id} disabled={Boolean(p.assignedUserId && p.assignedUserId !== editingUser?.id)}>
+                    {p.type.toUpperCase()} {p.host}:{p.port}{p.note ? ` (${p.note})` : ''}{p.assignedUserEmail && p.assignedUserId !== editingUser?.id ? ` — dipakai ${p.assignedUserEmail}` : ''}
+                  </option>
+                ))}
+              </Select>
+            </Field>
 
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label="Tipe proxy">
