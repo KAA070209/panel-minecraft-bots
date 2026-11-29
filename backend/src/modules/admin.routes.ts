@@ -121,16 +121,31 @@ export function createAdminRoutes(manager: BotManager): Router {
     '/logs',
     asyncHandler(async (req, res) => {
       const limit = Number(req.query.limit);
-      res.json({ logs: await store.listSystemLogs(Number.isFinite(limit) && limit > 0 ? limit : 200) });
+      const offset = Number(req.query.offset);
+      const safeLimit = Number.isFinite(limit) && limit > 0 ? limit : 200;
+      const safeOffset = Number.isFinite(offset) && offset >= 0 ? offset : 0;
+      const [logs, total] = await Promise.all([
+        store.listSystemLogs(safeLimit, safeOffset),
+        store.countSystemLogs()
+      ]);
+      res.json({ logs, total, limit: safeLimit, offset: safeOffset });
     })
   );
 
   router.get(
     '/workers',
-    asyncHandler(async (_req, res) => {
-      const workers = await store.listWorkers();
+    asyncHandler(async (req, res) => {
+      const limit = Number(req.query.limit);
+      const offset = Number(req.query.offset);
+      const hasLimit = Number.isFinite(limit) && limit > 0;
+      const safeLimit = hasLimit ? limit : undefined;
+      const safeOffset = Number.isFinite(offset) && offset >= 0 ? offset : 0;
+      const [workers, total] = await Promise.all([
+        store.listWorkers(safeLimit, safeOffset),
+        store.countWorkers()
+      ]);
       const { workerView } = await import('../lib/views');
-      res.json({ workers: workers.map(workerView) });
+      res.json({ workers: workers.map(workerView), total, limit: safeLimit ?? total, offset: safeOffset });
     })
   );
 

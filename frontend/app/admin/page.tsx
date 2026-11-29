@@ -32,12 +32,16 @@ import {
   StatusBadge
 } from '@/components/ui';
 
+const PAGE_SIZE = 5;
+
 interface AdminData {
   overview: AdminOverview;
   users: User[];
   bots: BotType[];
   logs: SystemLog[];
+  logTotal: number;
   workers: WorkerInfo[];
+  workerTotal: number;
   plans: Plan[];
 }
 
@@ -49,6 +53,8 @@ export default function AdminPage() {
   const [editingUser, setEditingUser] = useState<User | null>(null);
   const [editPlan, setEditPlan] = useState('free');
   const [editLimit, setEditLimit] = useState('2');
+  const [logOffset, setLogOffset] = useState(0);
+  const [workerOffset, setWorkerOffset] = useState(0);
 
   const load = useCallback(async () => {
     setError('');
@@ -57,22 +63,32 @@ export default function AdminPage() {
         apiFetch<AdminOverview>('/api/admin/overview'),
         apiFetch<{ users: User[] }>('/api/admin/users'),
         apiFetch<{ bots: BotType[] }>('/api/admin/bots'),
-        apiFetch<{ logs: SystemLog[] }>('/api/admin/logs?limit=12'),
-        apiFetch<{ workers: WorkerInfo[] }>('/api/admin/workers'),
+        apiFetch<{ logs: SystemLog[]; total: number }>(`/api/admin/logs?limit=${PAGE_SIZE}&offset=${logOffset}`),
+        apiFetch<{ workers: WorkerInfo[]; total: number }>(`/api/admin/workers?limit=${PAGE_SIZE}&offset=${workerOffset}`),
         apiFetch<{ plans: Plan[] }>('/api/plans')
       ]);
+      if (logOffset > 0 && logs.logs.length === 0 && logs.total > 0) {
+        setLogOffset(Math.max(0, Math.floor((logs.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+        return;
+      }
+      if (workerOffset > 0 && workers.workers.length === 0 && workers.total > 0) {
+        setWorkerOffset(Math.max(0, Math.floor((workers.total - 1) / PAGE_SIZE) * PAGE_SIZE));
+        return;
+      }
       setData({
         overview,
         users: users.users,
         bots: bots.bots,
         logs: logs.logs,
+        logTotal: logs.total,
         workers: workers.workers,
+        workerTotal: workers.total,
         plans: plans.plans
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat data admin.');
     }
-  }, []);
+  }, [logOffset, workerOffset]);
 
   useEffect(() => {
     void load();
@@ -306,28 +322,51 @@ export default function AdminPage() {
 
         <div className="space-y-5">
           <Card className="smooth-card p-5">
-            <h2 className="font-semibold text-white">Worker</h2>
-            <div className="mt-4 space-y-3">
-              {data.workers.map((worker) => (
-                <div key={worker.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4 transition-colors duration-300 hover:border-white/20">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="min-w-0 truncate text-sm font-medium text-white">{worker.name}</p>
-                    <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
-                      <CheckCircle2 className="h-3 w-3" /> {worker.status}
-                    </span>
-                  </div>
-                  <p className="mt-2 text-xs text-slate-500">{worker.bots} bot berjalan</p>
-                  <div className="mt-3 grid grid-cols-2 gap-3 text-xs text-slate-400">
-                    <span className="inline-flex items-center gap-1.5"><Cpu className="h-3.5 w-3.5" /> CPU {Math.round(worker.cpuUsage)}%</span>
-                    <span className="inline-flex items-center gap-1.5"><HardDrive className="h-3.5 w-3.5" /> RAM {Math.round(worker.ramUsage)}%</span>
-                  </div>
-                </div>
-              ))}
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold text-white">Worker</h2>
+              <span className="text-xs text-slate-500">{data.workerTotal} total</span>
             </div>
+            <div className="mt-4 space-y-3">
+              {data.workers.length === 0 ? (
+                <p className="text-sm text-slate-500">Belum ada worker.</p>
+              ) : (
+                data.workers.map((worker) => (
+                  <div key={worker.id} className="rounded-xl border border-white/10 bg-white/[0.02] p-4 transition-colors duration-300 hover:border-white/20">
+                    <div className="flex items-center justify-between gap-3">
+                      <p className="min-w-0 truncate text-sm font-medium text-white">{worker.name}</p>
+                      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-1 text-xs text-emerald-300">
+                        <CheckCircle2 className="h-3 w-3" /> {worker.status}
+                      </span>
+                    </div>
+                    <p className="mt-2 text-xs text-slate-500">{worker.bots} bot berjalan</p>
+                    <div className="mt-3 grid grid-cols-2 gap-3 text-xs text-slate-400">
+                      <span className="inline-flex items-center gap-1.5"><Cpu className="h-3.5 w-3.5" /> CPU {Math.round(worker.cpuUsage)}%</span>
+                      <span className="inline-flex items-center gap-1.5"><HardDrive className="h-3.5 w-3.5" /> RAM {Math.round(worker.ramUsage)}%</span>
+                    </div>
+                  </div>
+                ))
+              )}
+            </div>
+            {data.workerTotal > PAGE_SIZE ? (
+              <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <Button variant="outline" size="sm" disabled={workerOffset === 0} onClick={() => setWorkerOffset((v) => Math.max(0, v - PAGE_SIZE))}>
+                  Sebelumnya
+                </Button>
+                <span className="text-xs text-slate-500">
+                  {workerOffset + 1}-{Math.min(workerOffset + data.workers.length, data.workerTotal)} dari {data.workerTotal}
+                </span>
+                <Button variant="outline" size="sm" disabled={workerOffset + PAGE_SIZE >= data.workerTotal} onClick={() => setWorkerOffset((v) => v + PAGE_SIZE)}>
+                  Berikutnya
+                </Button>
+              </div>
+            ) : null}
           </Card>
 
           <Card className="smooth-card p-5">
-            <h2 className="font-semibold text-white">Log sistem terbaru</h2>
+            <div className="flex items-center justify-between gap-3">
+              <h2 className="font-semibold text-white">Log sistem terbaru</h2>
+              <span className="text-xs text-slate-500">{data.logTotal} total</span>
+            </div>
             <div className="mt-4 space-y-2.5">
               {data.logs.length === 0 ? (
                 <p className="text-sm text-slate-500">Belum ada aktivitas sistem.</p>
@@ -343,6 +382,19 @@ export default function AdminPage() {
                 ))
               )}
             </div>
+            {data.logTotal > PAGE_SIZE ? (
+              <div className="mt-4 flex items-center justify-between gap-3 border-t border-white/10 pt-3">
+                <Button variant="outline" size="sm" disabled={logOffset === 0} onClick={() => setLogOffset((v) => Math.max(0, v - PAGE_SIZE))}>
+                  Sebelumnya
+                </Button>
+                <span className="text-xs text-slate-500">
+                  {logOffset + 1}-{Math.min(logOffset + data.logs.length, data.logTotal)} dari {data.logTotal}
+                </span>
+                <Button variant="outline" size="sm" disabled={logOffset + PAGE_SIZE >= data.logTotal} onClick={() => setLogOffset((v) => v + PAGE_SIZE)}>
+                  Berikutnya
+                </Button>
+              </div>
+            ) : null}
           </Card>
         </div>
       </div>

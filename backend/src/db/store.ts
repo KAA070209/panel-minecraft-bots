@@ -859,9 +859,18 @@ export const store = {
   },
 
   // ---- workers -----------------------------------------------------------
-  async listWorkers(): Promise<WorkerRecord[]> {
-    const rows = await query('SELECT * FROM workers ORDER BY created_at DESC');
+  async listWorkers(limit?: number, offset = 0): Promise<WorkerRecord[]> {
+    const lim = limit !== undefined ? Math.min(Math.max(limit, 1), 1000) : null;
+    const rows =
+      lim === null
+        ? await query('SELECT * FROM workers ORDER BY created_at DESC')
+        : await query('SELECT * FROM workers ORDER BY created_at DESC LIMIT ? OFFSET ?', [lim, Math.max(offset, 0)]);
     return rows.map(mapWorker);
+  },
+
+  async countWorkers(): Promise<number> {
+    const rows = await query('SELECT count(*) AS total FROM workers');
+    return num(rows[0]?.total);
   },
 
   async getWorker(id: string): Promise<WorkerRecord | null> {
@@ -993,12 +1002,17 @@ export const store = {
     return record;
   },
 
-  async listSystemLogs(limit = 200): Promise<SystemLogRecord[]> {
+  async listSystemLogs(limit = 200, offset = 0): Promise<SystemLogRecord[]> {
     const rows = await query(
-      'SELECT * FROM system_logs ORDER BY created_at DESC, id DESC LIMIT ?',
-      [Math.min(Math.max(limit, 1), 1000)]
+      'SELECT * FROM system_logs ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?',
+      [Math.min(Math.max(limit, 1), 1000), Math.max(offset, 0)]
     );
     return rows.map(mapSystemLog);
+  },
+
+  async countSystemLogs(): Promise<number> {
+    const rows = await query('SELECT count(*) AS total FROM system_logs');
+    return num(rows[0]?.total);
   },
 
   // ---- orders / payments -------------------------------------------------
