@@ -70,6 +70,21 @@ export default function ProfilePage() {
 
   if (!user) return <PageLoader label={t('Memuat profil...', language)} />;
 
+  const fillMyIp = async () => {
+    try {
+      const data = await apiFetch<{ ip: string }>('/api/auth/ip');
+      const ip = String(data.ip || '').trim();
+      if (!ip) return;
+      setAllowedIpsText((prev) => {
+        const items = prev.split(/[\n,]+/).map((v) => v.trim()).filter(Boolean);
+        if (items.includes(ip)) return prev;
+        return [...items, ip].join('\n');
+      });
+    } catch {
+      setError(t('Gagal mendeteksi IP saat ini.', language));
+    }
+  };
+
   const save = async (event: React.FormEvent) => {
     event.preventDefault();
     setBusy(true);
@@ -159,6 +174,11 @@ export default function ProfilePage() {
                 placeholder={'203.0.113.10\n2001:db8::/32'}
                 className="min-h-[110px] font-mono text-xs"
               />
+              <div className="mt-2">
+                <Button type="button" variant="outline" size="sm" onClick={() => void fillMyIp()}>
+                  Gunakan IP saya
+                </Button>
+              </div>
             </Field>
 
             <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">

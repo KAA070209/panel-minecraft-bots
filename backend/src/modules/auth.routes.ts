@@ -485,6 +485,10 @@ export function createAuthRoutes(manager: BotManager): Router {
     })
   );
 
+  router.get('/ip', (req, res) => {
+    res.json({ ip: getClientIp(req) });
+  });
+
   router.get('/me', requireAuth, (req: AuthedRequest, res) => {
     res.json({ user: req.user });
   });

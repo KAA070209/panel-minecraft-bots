@@ -1,6 +1,7 @@
 'use client';
 
 import { useCallback, useEffect, useState } from 'react';
+import Link from 'next/link';
 import {
   Activity,
   Ban,
@@ -10,6 +11,7 @@ import {
   HardDrive,
   Server,
   ShieldCheck,
+  TerminalSquare,
   UserCheck,
   Users
 } from 'lucide-react';
@@ -153,6 +155,21 @@ export default function AdminPage() {
     setEditProxyUsername(user.proxyUsername || '');
     setEditProxyPassword('');
     setEditClearProxyPassword(false);
+  };
+
+  const fillMyIp = async () => {
+    try {
+      const data = await apiFetch<{ ip: string }>('/api/auth/ip');
+      const ip = String(data.ip || '').trim();
+      if (!ip) return;
+      setEditAllowedIps((prev) => {
+        const items = prev.split(/[\n,]+/).map((v) => v.trim()).filter(Boolean);
+        if (items.includes(ip)) return prev;
+        return [...items, ip].join('\n');
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mendeteksi IP saat ini.');
+    }
   };
 
   const savePlan = async (event: React.FormEvent) => {
@@ -487,6 +504,11 @@ export default function AdminPage() {
                   <Button variant="outline" size="sm" disabled={busyId === bot.id} onClick={() => void controlBot(bot.id, 'restart')}>
                     Restart
                   </Button>
+                  <Link href={`/admin/bots/${bot.id}/console`}>
+                    <Button variant="outline" size="sm" icon={<TerminalSquare className="h-3.5 w-3.5" />}>
+                      Konsol
+                    </Button>
+                  </Link>
                   <span className="inline-flex items-center gap-1.5 text-xs text-slate-500"><Activity className="h-3.5 w-3.5" /> #{bot.pid || '—'}</span>
                 </div>
               </div>
@@ -544,6 +566,11 @@ export default function AdminPage() {
               placeholder={'203.0.113.10\n10.0.0.0/24'}
               className="min-h-[110px] font-mono text-xs"
             />
+            <div className="mt-2">
+              <Button type="button" variant="outline" size="sm" onClick={() => void fillMyIp()}>
+                Gunakan IP saya
+              </Button>
+            </div>
           </Field>
 
           <div className="space-y-4 rounded-xl border border-white/10 bg-white/[0.02] p-4">

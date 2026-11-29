@@ -7,7 +7,7 @@ import { asyncHandler, badRequest, notFound } from '../lib/errors';
 import { parseBody } from '../lib/http';
 import { getPlan } from '../lib/plans';
 import { botView, publicUser } from '../lib/views';
-import { adminUserSchema } from '../lib/validation';
+import { adminUserSchema, commandSchema } from '../lib/validation';
 
 export function createAdminRoutes(manager: BotManager): Router {
   const router = Router();
@@ -178,6 +178,46 @@ export function createAdminRoutes(manager: BotManager): Router {
       const owner = await store.findUserById(bot.userId);
       if (!owner?.active) throw badRequest('Owner bot tidak aktif');
       res.json({ bot: await manager.start(bot.id, owner.id, true) });
+    })
+  );
+
+  router.get(
+    '/bots/:id',
+    asyncHandler(async (req, res) => {
+      const bot = await store.getBot(req.params.id);
+      if (!bot) throw notFound('Bot tidak ditemukan');
+      const server = bot.serverId ? await store.getServer(bot.userId, bot.serverId) : null;
+      const worker = bot.workerId ? await store.getWorker(bot.workerId) : null;
+      const owner = await store.findUserById(bot.userId);
+      const { publicUser } = await import('../lib/views');
+      res.json({
+        bot: {
+          ...await manager.view(req.params.id),
+          owner: owner ? { id: owner.id, name: owner.name, email: owner.email } : undefined,
+          serverName: server?.name ?? null,
+          workerName: worker?.name ?? null
+        }
+      });
+    })
+  );
+
+  router.get(
+    '/bots/:id/logs',
+    asyncHandler(async (req, res) => {
+      const bot = await store.getBot(req.params.id);
+      if (!bot) throw notFound('Bot tidak ditemukan');
+      const limit = Number(req.query.limit);
+      const safeLimit = Number.isFinite(limit) && limit > 0 ? Math.floor(limit) : 200;
+      const logs = await store.listBotLogs(bot.id, safeLimit);
+      res.json({ logs });
+    })
+  );
+
+  router.post(
+    '/bots/:id/command',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(commandSchema, req.body);
+      res.json(await manager.command(req.params.id, input.line));
     })
   );
 
