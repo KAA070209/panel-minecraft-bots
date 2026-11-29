@@ -7,7 +7,7 @@ import { asyncHandler, badRequest, notFound } from '../lib/errors';
 import { parseBody } from '../lib/http';
 import { getPlan } from '../lib/plans';
 import { botView, publicUser } from '../lib/views';
-import { adminUserSchema, commandSchema } from '../lib/validation';
+import { adminUserSchema, commandSchema, proxyPoolBulkSchema, proxyPoolEntrySchema, proxyPoolUpdateSchema } from '../lib/validation';
 
 export function createAdminRoutes(manager: BotManager): Router {
   const router = Router();
@@ -64,6 +64,9 @@ export function createAdminRoutes(manager: BotManager): Router {
 
       const user = await store.updateUser(req.params.id, patch);
       if (!user) throw notFound('User tidak ditemukan');
+
+      const proxyTouched = [input.proxyEnabled, input.proxyType, input.proxyHost, input.proxyPort, input.proxyUsername, input.proxyPassword].some((v) => v !== undefined);
+      if (proxyTouched) await store.unassignProxyPoolForUser(user.id);
 
       if (input.plan !== undefined || input.botLimit !== undefined) {
         const worker = await store.findWorkerByUserId(user.id);
@@ -218,6 +221,198 @@ export function createAdminRoutes(manager: BotManager): Router {
     asyncHandler(async (req, res) => {
       const input = parseBody(commandSchema, req.body);
       res.json(await manager.command(req.params.id, input.line));
+    })
+  );
+
+  const proxyPoolView = (entry: Awaited<ReturnType<typeof store.listProxyPool>>[number]) => ({
+    id: entry.id,
+    type: entry.type,
+    host: entry.host,
+    port: entry.port,
+    username: entry.username,
+    hasPassword: Boolean(entry.passwordCipher),
+    note: entry.note,
+    enabled: entry.enabled,
+    assignedUserId: entry.assignedUserId,
+    assignedUserName: entry.assignedUserName,
+    assignedUserEmail: entry.assignedUserEmail,
+    createdAt: entry.createdAt,
+    updatedAt: entry.updatedAt
+  });
+
+  const parseProxyLine = (line: string, defaultType: 'socks4' | 'socks5') => {
+    const raw = line.trim();
+    if (!raw || raw.startsWith('#')) return null;
+    try {
+      if (/^[a-z]+:\/\//i.test(raw)) {
+        const url = new URL(raw);
+        const type = url.protocol.replace(':', '').toLowerCase() === 'socks4' ? 'socks4' : 'socks5';
+        return {
+          type: type as 'socks4' | 'socks5',
+          host: url.hostname,
+          port: Number(url.port),
+          username: url.username ? decodeURIComponent(url.username) : null,
+          password: url.password ? decodeURIComponent(url.password) : null
+        };
+      }
+    } catch {
+      // fall through
+    }
+    const parts = raw.split(':').map((p) => p.trim());
+    if (parts.length >= 2) {
+      const host = parts[0];
+      const port = Number(parts[1]);
+      if (host && Number.isFinite(port)) {
+        return {
+          type: defaultType,
+          host,
+          port,
+          username: parts[2] || null,
+          password: parts[3] || null
+        };
+      }
+    }
+    return null;
+  };
+
+  router.get(
+    '/proxy-pool',
+    asyncHandler(async (_req, res) => {
+      const entries = await store.listProxyPool();
+      res.json({ proxies: entries.map(proxyPoolView) });
+    })
+  );
+
+  router.post(
+    '/proxy-pool',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(proxyPoolEntrySchema, req.body);
+      const entry = await store.createProxyPoolEntry({
+        type: input.type,
+        host: input.host,
+        port: input.port,
+        username: input.username ?? null,
+        passwordCipher: input.password ? encryptSecret(input.password) : null,
+        note: input.note ?? null,
+        enabled: input.enabled ?? true
+      });
+      const entries = await store.listProxyPool();
+      const view = entries.find((e) => e.id === entry.id);
+      res.status(201).json({ proxy: view ? proxyPoolView(view) : null });
+    })
+  );
+
+  router.post(
+    '/proxy-pool/bulk',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(proxyPoolBulkSchema, req.body);
+      const lines = input.entries.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+      const created: string[] = [];
+      const errors: string[] = [];
+      for (const line of lines) {
+        const parsed = parseProxyLine(line, input.type);
+        if (!parsed || !parsed.host || !Number.isFinite(parsed.port) || parsed.port < 1 || parsed.port > 65535) {
+          errors.push(line);
+          continue;
+        }
+        const entry = await store.createProxyPoolEntry({
+          type: parsed.type,
+          host: parsed.host,
+          port: parsed.port,
+          username: parsed.username ?? null,
+          passwordCipher: parsed.password ? encryptSecret(parsed.password) : null,
+          note: null,
+          enabled: input.enabled
+        });
+        created.push(entry.id);
+      }
+      const entries = await store.listProxyPool();
+      res.status(201).json({ created: created.length, errors, proxies: entries.map(proxyPoolView) });
+    })
+  );
+
+  router.patch(
+    '/proxy-pool/:id',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(proxyPoolUpdateSchema, req.body);
+      const existing = await store.getProxyPoolEntry(req.params.id);
+      if (!existing) throw notFound('Proxy tidak ditemukan');
+
+      const oldAssignedUserId = existing.assignedUserId;
+      const patch: Record<string, unknown> = {};
+      if (input.type !== undefined) patch.type = input.type;
+      if (input.host !== undefined) patch.host = input.host;
+      if (input.port !== undefined) patch.port = input.port;
+      if (input.username !== undefined) patch.username = input.username;
+      if (input.note !== undefined) patch.note = input.note;
+      if (input.enabled !== undefined) patch.enabled = input.enabled;
+      if (input.clearPassword) patch.password_cipher = null;
+      else if (input.password !== undefined) patch.password_cipher = input.password ? encryptSecret(input.password) : null;
+      if (input.assignedUserId !== undefined) patch.assigned_user_id = input.assignedUserId;
+
+      if (input.assignedUserId !== undefined) {
+        if (input.assignedUserId) await store.unassignProxyPoolForUser(input.assignedUserId);
+        if (oldAssignedUserId && oldAssignedUserId !== input.assignedUserId) {
+          await execUnassignUserProxy(oldAssignedUserId);
+        }
+        if (input.assignedUserId === null && oldAssignedUserId) {
+          await execUnassignUserProxy(oldAssignedUserId);
+        }
+      }
+
+      const updated = await store.updateProxyPoolEntry(req.params.id, patch);
+      if (!updated) throw notFound('Proxy tidak ditemukan');
+
+      const fresh = await store.getProxyPoolEntry(req.params.id);
+      if (fresh?.assignedUserId && fresh.enabled) {
+        await store.applyProxyPoolEntryToUser(fresh.assignedUserId, fresh);
+      }
+
+      const entries = await store.listProxyPool();
+      const view = entries.find((e) => e.id === updated.id);
+      res.json({ proxy: view ? proxyPoolView(view) : null });
+    })
+  );
+
+  async function execUnassignUserProxy(userId: string) {
+    await store.updateUser(userId, { proxy_enabled: false, proxy_host: null, proxy_port: null, proxy_username: null, proxy_password_cipher: null });
+  }
+
+  router.delete(
+    '/proxy-pool/:id',
+    asyncHandler(async (req, res) => {
+      const existing = await store.getProxyPoolEntry(req.params.id);
+      if (!existing) throw notFound('Proxy tidak ditemukan');
+      await store.deleteProxyPoolEntry(req.params.id);
+      res.json({ ok: true });
+    })
+  );
+
+  router.post(
+    '/proxy-pool/assign/:userId',
+    asyncHandler(async (req, res) => {
+      const user = await store.findUserById(req.params.userId);
+      if (!user) throw notFound('User tidak ditemukan');
+      const assigned = await store.assignProxyFromPool(user.id);
+      const freshUser = await store.findUserById(user.id);
+      res.json({ ok: Boolean(assigned), proxy: assigned, user: freshUser ? publicUser(freshUser) : null });
+    })
+  );
+
+  router.post(
+    '/proxy-pool/assign-all',
+    asyncHandler(async (_req, res) => {
+      const users = await store.listUsers();
+      let assigned = 0;
+      for (const user of users) {
+        const before = await store.findUserById(user.id);
+        if (!before) continue;
+        const hadProxy = Boolean(before.proxyHost && before.proxyPort);
+        const result = await store.assignProxyFromPool(user.id);
+        if (result && !hadProxy) assigned += 1;
+      }
+      const entries = await store.listProxyPool();
+      res.json({ assigned, proxies: entries.map(proxyPoolView) });
     })
   );
 

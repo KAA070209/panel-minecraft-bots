@@ -110,6 +110,22 @@ export interface WorkerInfo {
   ramUsage: number;
 }
 
+export interface ProxyPoolEntry {
+  id: string;
+  type: 'socks4' | 'socks5';
+  host: string;
+  port: number;
+  username: string | null;
+  hasPassword: boolean;
+  note: string | null;
+  enabled: boolean;
+  assignedUserId: string | null;
+  assignedUserName?: string | null;
+  assignedUserEmail?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface SystemLog {
   id: string;
   level: string;

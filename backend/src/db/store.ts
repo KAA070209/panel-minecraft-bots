@@ -24,7 +24,8 @@ import type {
   SystemLogRecord,
   UserRecord,
   WorkerRecord,
-  WorkerStatus
+  WorkerStatus,
+  ProxyPoolRecord
 } from '../types';
 
 type Row = Record<string, unknown>;
@@ -146,6 +147,22 @@ function mapServer(row: Row): ServerRecord {
     host: str(row.host),
     port: num(row.port, 25565),
     minecraftVersion: str(row.minecraft_version, '1.21.1'),
+    createdAt: str(row.created_at),
+    updatedAt: str(row.updated_at)
+  };
+}
+
+function mapProxyPool(row: Row): ProxyPoolRecord {
+  return {
+    id: str(row.id),
+    type: str(row.type, 'socks5') === 'socks4' ? 'socks4' : 'socks5',
+    host: str(row.host),
+    port: num(row.port),
+    username: row.username ? str(row.username) : null,
+    passwordCipher: row.password_cipher ? str(row.password_cipher) : null,
+    note: row.note ? str(row.note) : null,
+    enabled: bool(row.enabled),
+    assignedUserId: row.assigned_user_id ? str(row.assigned_user_id) : null,
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at)
   };
@@ -601,6 +618,35 @@ async function migrateUserWorkers(): Promise<void> {
   }
 }
 
+async function migrateProxyPool(): Promise<void> {
+  const schema = `
+    CREATE TABLE IF NOT EXISTS proxy_pool (
+      id TEXT PRIMARY KEY,
+      type TEXT NOT NULL DEFAULT 'socks5',
+      host TEXT NOT NULL,
+      port INTEGER NOT NULL,
+      username TEXT,
+      password_cipher TEXT,
+      note TEXT,
+      enabled INTEGER NOT NULL DEFAULT 1,
+      assigned_user_id TEXT UNIQUE,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      FOREIGN KEY (assigned_user_id) REFERENCES users(id) ON DELETE SET NULL
+    )
+  `;
+  const assignedIdx = 'CREATE INDEX IF NOT EXISTS idx_proxy_pool_assigned ON proxy_pool(assigned_user_id)';
+  const enabledIdx = 'CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool(enabled)';
+  if (pool) {
+    await pool.query(schema);
+    await pool.query(assignedIdx);
+    await pool.query(enabledIdx);
+    return;
+  }
+  if (!sqlite) return;
+  sqlite.exec(`${schema}; ${assignedIdx}; ${enabledIdx}`);
+}
+
 export const store = {
   async init(): Promise<void> {
     if (env.isPostgres) {
@@ -626,6 +672,7 @@ export const store = {
     await migrateDuitkuPaymentFields();
     await migrateWorkers();
     await migrateUserWorkers();
+    await migrateProxyPool();
   },
 
   async close(): Promise<void> {
@@ -1291,6 +1338,134 @@ export const store = {
       cpuUsage: workerCount ? Math.round(avgCpu * 10) / 10 : 0,
       ramUsage: workerCount ? Math.round(avgRam * 10) / 10 : 0
     };
+  },
+
+  // ---- proxy pool --------------------------------------------------------
+  async listProxyPool(): Promise<Array<ProxyPoolRecord & { assignedUserName: string | null; assignedUserEmail: string | null }>> {
+    const rows = await query(
+      `SELECT p.*, u.name AS assigned_user_name, u.email AS assigned_user_email
+       FROM proxy_pool p
+       LEFT JOIN users u ON u.id = p.assigned_user_id
+       ORDER BY p.created_at DESC`
+    );
+    return rows.map((row) => ({
+      ...mapProxyPool(row),
+      assignedUserName: row.assigned_user_name ? str(row.assigned_user_name) : null,
+      assignedUserEmail: row.assigned_user_email ? str(row.assigned_user_email) : null
+    }));
+  },
+
+  async getProxyPoolEntry(id: string): Promise<ProxyPoolRecord | null> {
+    const rows = await query('SELECT * FROM proxy_pool WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? mapProxyPool(rows[0]) : null;
+  },
+
+  async findProxyPoolByAssignedUser(userId: string): Promise<ProxyPoolRecord | null> {
+    const rows = await query('SELECT * FROM proxy_pool WHERE assigned_user_id = ? LIMIT 1', [userId]);
+    return rows[0] ? mapProxyPool(rows[0]) : null;
+  },
+
+  async createProxyPoolEntry(input: {
+    type: 'socks4' | 'socks5';
+    host: string;
+    port: number;
+    username?: string | null;
+    passwordCipher?: string | null;
+    note?: string | null;
+    enabled?: boolean;
+  }): Promise<ProxyPoolRecord> {
+    const id = crypto.randomUUID();
+    const now = new Date().toISOString();
+    await exec(
+      `INSERT INTO proxy_pool (id, type, host, port, username, password_cipher, note, enabled, assigned_user_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?)`,
+      [
+        id,
+        input.type,
+        input.host,
+        input.port,
+        input.username || null,
+        input.passwordCipher || null,
+        input.note || null,
+        input.enabled === false ? 0 : 1,
+        now,
+        now
+      ]
+    );
+    return (await this.getProxyPoolEntry(id))!;
+  },
+
+  async updateProxyPoolEntry(id: string, patch: Partial<Record<string, unknown>>): Promise<ProxyPoolRecord | null> {
+    await buildUpdate('proxy_pool', id, patch, [
+      'type',
+      'host',
+      'port',
+      'username',
+      'password_cipher',
+      'note',
+      'enabled',
+      'assigned_user_id'
+    ]);
+    return this.getProxyPoolEntry(id);
+  },
+
+  async deleteProxyPoolEntry(id: string): Promise<void> {
+    const entry = await this.getProxyPoolEntry(id);
+    if (entry?.assignedUserId) {
+      await exec(
+        'UPDATE users SET proxy_enabled = 0, proxy_host = NULL, proxy_port = NULL, proxy_username = NULL, proxy_password_cipher = NULL, updated_at = ? WHERE id = ?',
+        [new Date().toISOString(), entry.assignedUserId]
+      );
+    }
+    await exec('DELETE FROM proxy_pool WHERE id = ?', [id]);
+  },
+
+  async unassignProxyPoolForUser(userId: string): Promise<void> {
+    const now = new Date().toISOString();
+    await exec('UPDATE proxy_pool SET assigned_user_id = NULL, updated_at = ? WHERE assigned_user_id = ?', [now, userId]);
+  },
+
+  async applyProxyPoolEntryToUser(userId: string, entry: ProxyPoolRecord): Promise<void> {
+    await exec(
+      `UPDATE users
+       SET proxy_enabled = 1, proxy_type = ?, proxy_host = ?, proxy_port = ?, proxy_username = ?, proxy_password_cipher = ?, updated_at = ?
+       WHERE id = ?`,
+      [entry.type, entry.host, entry.port, entry.username, entry.passwordCipher, new Date().toISOString(), userId]
+    );
+  },
+
+  async assignProxyFromPool(userId: string): Promise<ProxyPoolRecord | null> {
+    const user = await this.findUserById(userId);
+    if (!user) return null;
+
+    if (user.proxyHost && user.proxyPort) {
+      if (!user.proxyEnabled) {
+        await exec('UPDATE users SET proxy_enabled = 1, updated_at = ? WHERE id = ?', [new Date().toISOString(), userId]);
+      }
+      return this.findProxyPoolByAssignedUser(userId);
+    }
+
+    const existing = await this.findProxyPoolByAssignedUser(userId);
+    if (existing && existing.enabled) {
+      await this.applyProxyPoolEntryToUser(userId, existing);
+      return existing;
+    }
+
+    const rows = await query(
+      'SELECT * FROM proxy_pool WHERE enabled = 1 AND assigned_user_id IS NULL ORDER BY created_at ASC LIMIT 1'
+    );
+    const candidate = rows[0] ? mapProxyPool(rows[0]) : null;
+    if (!candidate) return null;
+
+    const now = new Date().toISOString();
+    await exec(
+      'UPDATE proxy_pool SET assigned_user_id = ?, updated_at = ? WHERE id = ? AND assigned_user_id IS NULL',
+      [userId, now, candidate.id]
+    );
+    const claimed = await this.getProxyPoolEntry(candidate.id);
+    if (!claimed || claimed.assignedUserId !== userId) return null;
+    await this.applyProxyPoolEntryToUser(userId, claimed);
+    return claimed;
   }
 };
 

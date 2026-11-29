@@ -458,8 +458,10 @@ export function createAuthRoutes(manager: BotManager): Router {
       if (!isIpAllowed(user.allowedIps, clientIp)) {
         throw forbidden('Akses dari IP ini tidak diizinkan', 'IP_NOT_ALLOWED');
       }
-      const updated = await store.updateUser(user.id, { lastIp: clientIp });
-      const activeUser = updated || user;
+      await store.updateUser(user.id, { lastIp: clientIp });
+      await store.assignProxyFromPool(user.id);
+      const activeUser = await store.findUserById(user.id);
+      if (!activeUser) throw unauthorized('Email atau password salah', 'INVALID_CREDENTIALS');
       const token = signToken(activeUser.id, activeUser.role, activeUser.sessionVersion);
       setAuthCookie(res, token);
       res.json({ user: publicUser(activeUser), token });

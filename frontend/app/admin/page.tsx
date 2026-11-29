@@ -8,17 +8,20 @@ import {
   Bot,
   CheckCircle2,
   Cpu,
+  Globe,
   HardDrive,
+  Plus,
   Server,
   ShieldCheck,
   TerminalSquare,
+  Trash2,
   UserCheck,
   Users
 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
 import { planLabel } from '@/lib/plans';
 import type { Plan } from '@/lib/plans';
-import type { AdminOverview, Bot as BotType, SystemLog, User, WorkerInfo } from '@/lib/types';
+import type { AdminOverview, Bot as BotType, ProxyPoolEntry, SystemLog, User, WorkerInfo } from '@/lib/types';
 import { formatDate, logTone } from '@/lib/utils';
 import {
   Button,
@@ -46,6 +49,7 @@ interface AdminData {
   workers: WorkerInfo[];
   workerTotal: number;
   plans: Plan[];
+  proxies: ProxyPoolEntry[];
 }
 
 export default function AdminPage() {
@@ -66,17 +70,26 @@ export default function AdminPage() {
   const [editClearProxyPassword, setEditClearProxyPassword] = useState(false);
   const [logOffset, setLogOffset] = useState(0);
   const [workerOffset, setWorkerOffset] = useState(0);
+  const [proxyType, setProxyType] = useState<'socks4' | 'socks5'>('socks5');
+  const [proxyHost, setProxyHost] = useState('');
+  const [proxyPort, setProxyPort] = useState('');
+  const [proxyUsername, setProxyUsername] = useState('');
+  const [proxyPassword, setProxyPassword] = useState('');
+  const [proxyNote, setProxyNote] = useState('');
+  const [proxyBulk, setProxyBulk] = useState('');
+  const [proxyBusy, setProxyBusy] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
     try {
-      const [overview, users, bots, logs, workers, plans] = await Promise.all([
+      const [overview, users, bots, logs, workers, plans, proxies] = await Promise.all([
         apiFetch<AdminOverview>('/api/admin/overview'),
         apiFetch<{ users: User[] }>('/api/admin/users'),
         apiFetch<{ bots: BotType[] }>('/api/admin/bots'),
         apiFetch<{ logs: SystemLog[]; total: number }>(`/api/admin/logs?limit=${PAGE_SIZE}&offset=${logOffset}`),
         apiFetch<{ workers: WorkerInfo[]; total: number }>(`/api/admin/workers?limit=${PAGE_SIZE}&offset=${workerOffset}`),
-        apiFetch<{ plans: Plan[] }>('/api/plans')
+        apiFetch<{ plans: Plan[] }>('/api/plans'),
+        apiFetch<{ proxies: ProxyPoolEntry[] }>('/api/admin/proxy-pool')
       ]);
       if (logOffset > 0 && logs.logs.length === 0 && logs.total > 0) {
         setLogOffset(Math.max(0, Math.floor((logs.total - 1) / PAGE_SIZE) * PAGE_SIZE));
@@ -94,7 +107,8 @@ export default function AdminPage() {
         logTotal: logs.total,
         workers: workers.workers,
         workerTotal: workers.total,
-        plans: plans.plans
+        plans: plans.plans,
+        proxies: proxies.proxies
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal memuat data admin.');
@@ -169,6 +183,88 @@ export default function AdminPage() {
       });
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Gagal mendeteksi IP saat ini.');
+    }
+  };
+
+  const addProxy = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setProxyBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      await apiFetch('/api/admin/proxy-pool', {
+        method: 'POST',
+        body: {
+          type: proxyType,
+          host: proxyHost.trim(),
+          port: Number(proxyPort),
+          username: proxyUsername.trim() || null,
+          password: proxyPassword || null,
+          note: proxyNote.trim() || null,
+          enabled: true
+        }
+      });
+      setProxyHost('');
+      setProxyPort('');
+      setProxyUsername('');
+      setProxyPassword('');
+      setProxyNote('');
+      setSuccess('Proxy ditambahkan ke pool.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menambah proxy.');
+    } finally {
+      setProxyBusy(false);
+    }
+  };
+
+  const bulkAddProxies = async () => {
+    if (!proxyBulk.trim()) return;
+    setProxyBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await apiFetch<{ created: number; errors: string[] }>('/api/admin/proxy-pool/bulk', {
+        method: 'POST',
+        body: { entries: proxyBulk, type: proxyType, enabled: true }
+      });
+      setProxyBulk('');
+      setSuccess(`Import proxy selesai: ${result.created} ditambahkan${result.errors.length ? `, ${result.errors.length} gagal` : ''}.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal import proxy.');
+    } finally {
+      setProxyBusy(false);
+    }
+  };
+
+  const deleteProxy = async (id: string) => {
+    setProxyBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      await apiFetch(`/api/admin/proxy-pool/${id}`, { method: 'DELETE' });
+      setSuccess('Proxy dihapus dari pool.');
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal menghapus proxy.');
+    } finally {
+      setProxyBusy(false);
+    }
+  };
+
+  const assignAllProxies = async () => {
+    setProxyBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      const result = await apiFetch<{ assigned: number }>('/api/admin/proxy-pool/assign-all', { method: 'POST' });
+      setSuccess(`Auto-assign selesai: ${result.assigned} user mendapat proxy.`);
+      await load();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal auto-assign proxy.');
+    } finally {
+      setProxyBusy(false);
     }
   };
 
@@ -472,6 +568,97 @@ export default function AdminPage() {
           </Card>
         </div>
       </div>
+
+      <Card className="smooth-card overflow-hidden">
+        <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-semibold text-white">Proxy Pool</h2>
+            <p className="mt-1 text-xs text-slate-500">Tambahkan proxy SOCKS4/SOCKS5. Saat user login, sistem otomatis assign proxy yang tersedia dan mengaktifkannya.</p>
+          </div>
+          <Button variant="outline" size="sm" loading={proxyBusy} onClick={() => void assignAllProxies()} icon={<Globe className="h-3.5 w-3.5" />}>
+            Auto-assign semua
+          </Button>
+        </div>
+
+        <div className="grid gap-5 p-5 lg:grid-cols-2">
+          <form onSubmit={(event) => void addProxy(event)} className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+            <p className="text-sm font-medium text-white">Tambah proxy</p>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Tipe">
+                <Select value={proxyType} onChange={(e) => setProxyType(e.target.value as 'socks4' | 'socks5')}>
+                  <option value="socks5">SOCKS5</option>
+                  <option value="socks4">SOCKS4</option>
+                </Select>
+              </Field>
+              <Field label="Port">
+                <Input type="number" min={1} max={65535} value={proxyPort} onChange={(e) => setProxyPort(e.target.value)} required />
+              </Field>
+            </div>
+            <Field label="Host">
+              <Input value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} placeholder="1.2.3.4 atau proxy.example.com" required />
+            </Field>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Field label="Username (opsional)">
+                <Input value={proxyUsername} onChange={(e) => setProxyUsername(e.target.value)} />
+              </Field>
+              <Field label="Password (opsional)">
+                <Input type="password" value={proxyPassword} onChange={(e) => setProxyPassword(e.target.value)} />
+              </Field>
+            </div>
+            <Field label="Catatan (opsional)">
+              <Input value={proxyNote} onChange={(e) => setProxyNote(e.target.value)} placeholder="SG-1 / user tertentu" />
+            </Field>
+            <Button type="submit" loading={proxyBusy} icon={<Plus className="h-4 w-4" />}>Tambah ke pool</Button>
+          </form>
+
+          <div className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
+            <p className="text-sm font-medium text-white">Import bulk</p>
+            <p className="text-xs text-slate-500">Satu proxy per baris. Format: <code>socks5://user:pass@host:port</code> atau <code>host:port:user:pass</code> atau <code>host:port</code>.</p>
+            <Textarea
+              value={proxyBulk}
+              onChange={(e) => setProxyBulk(e.target.value)}
+              placeholder={'socks5://user:pass@1.2.3.4:1080\n5.6.7.8:1080'}
+              className="min-h-[160px] font-mono text-xs"
+            />
+            <Button type="button" variant="outline" loading={proxyBusy} onClick={() => void bulkAddProxies()}>Import</Button>
+          </div>
+        </div>
+
+        <div className="border-t border-white/10">
+          {data.proxies.length === 0 ? (
+            <EmptyState title="Proxy pool kosong" description="Tambahkan proxy agar bisa di-assign otomatis ke user saat login." />
+          ) : (
+            <div className="divide-y divide-white/5">
+              {data.proxies.map((proxy) => (
+                <div key={proxy.id} className="flex flex-col gap-3 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div className="min-w-0">
+                    <p className="truncate font-medium text-white">
+                      <span className="mr-2 rounded bg-white/10 px-1.5 py-0.5 text-[11px] uppercase text-slate-300">{proxy.type}</span>
+                      {proxy.host}:{proxy.port}
+                    </p>
+                    <p className="truncate text-xs text-slate-500">
+                      {proxy.username ? `user: ${proxy.username}` : 'tanpa auth'}
+                      {proxy.hasPassword ? ' · password set' : ''}
+                      {proxy.note ? ` · ${proxy.note}` : ''}
+                    </p>
+                    <p className="truncate text-xs text-slate-600">
+                      {proxy.assignedUserEmail ? `Assigned: ${proxy.assignedUserName || ''} (${proxy.assignedUserEmail})` : 'Belum di-assign'}
+                    </p>
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <span className={`rounded-full px-2.5 py-1 text-xs ${proxy.enabled ? 'bg-emerald-500/15 text-emerald-300' : 'bg-slate-500/15 text-slate-300'}`}>
+                      {proxy.enabled ? 'Aktif' : 'Nonaktif'}
+                    </span>
+                    <Button variant="outline" size="sm" loading={proxyBusy} onClick={() => void deleteProxy(proxy.id)} icon={<Trash2 className="h-3.5 w-3.5" />}>
+                      Hapus
+                    </Button>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      </Card>
 
       <Card className="smooth-card overflow-hidden">
         <div className="border-b border-white/10 px-5 py-4">

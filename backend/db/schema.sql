@@ -151,6 +151,24 @@ CREATE TABLE IF NOT EXISTS pending_registrations (
 
 CREATE INDEX IF NOT EXISTS idx_pending_registrations_email ON pending_registrations(email);
 
+CREATE TABLE IF NOT EXISTS proxy_pool (
+  id TEXT PRIMARY KEY,
+  type TEXT NOT NULL DEFAULT 'socks5',
+  host TEXT NOT NULL,
+  port INTEGER NOT NULL,
+  username TEXT,
+  password_cipher TEXT,
+  note TEXT,
+  enabled INTEGER NOT NULL DEFAULT 1,
+  assigned_user_id TEXT UNIQUE,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL,
+  FOREIGN KEY (assigned_user_id) REFERENCES users(id) ON DELETE SET NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_proxy_pool_assigned ON proxy_pool(assigned_user_id);
+CREATE INDEX IF NOT EXISTS idx_proxy_pool_enabled ON proxy_pool(enabled);
+
 CREATE TABLE IF NOT EXISTS system_logs (
   id TEXT PRIMARY KEY,
   level TEXT NOT NULL,

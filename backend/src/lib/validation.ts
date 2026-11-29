@@ -157,6 +157,27 @@ export const adminUserSchema = z.object({
   ...proxyFields
 });
 
+export const proxyPoolEntrySchema = z.object({
+  type: z.enum(['socks4', 'socks5']).default('socks5'),
+  host: z.string().trim().min(1).max(253).regex(/^[A-Za-z0-9._:-]+$/, 'Host proxy tidak valid'),
+  port: z.coerce.number().int().min(1).max(65535),
+  username: z.string().trim().max(128).nullable().optional(),
+  password: z.string().max(256).nullable().optional(),
+  note: z.string().trim().max(120).nullable().optional(),
+  enabled: z.boolean().optional()
+});
+
+export const proxyPoolUpdateSchema = proxyPoolEntrySchema.partial().extend({
+  assignedUserId: z.string().trim().min(1).nullable().optional(),
+  clearPassword: z.boolean().optional()
+});
+
+export const proxyPoolBulkSchema = z.object({
+  entries: z.string().trim().min(1, 'Daftar proxy wajib diisi').max(20000),
+  type: z.enum(['socks4', 'socks5']).default('socks5'),
+  enabled: z.boolean().default(true)
+});
+
 export const workerRegisterSchema = z.object({
   id: z.string().trim().min(1).max(128).optional(),
   name: z.string().trim().min(2).max(80),

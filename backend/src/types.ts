@@ -130,6 +130,36 @@ export interface BotStatusDetail {
   [key: string]: unknown;
 }
 
+export interface ProxyPoolRecord {
+  id: string;
+  type: 'socks4' | 'socks5';
+  host: string;
+  port: number;
+  username: string | null;
+  passwordCipher: string | null;
+  note: string | null;
+  enabled: boolean;
+  assignedUserId: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ProxyPoolView {
+  id: string;
+  type: 'socks4' | 'socks5';
+  host: string;
+  port: number;
+  username: string | null;
+  hasPassword: boolean;
+  note: string | null;
+  enabled: boolean;
+  assignedUserId: string | null;
+  assignedUserName?: string | null;
+  assignedUserEmail?: string | null;
+  createdAt: string;
+  updatedAt: string;
+}
+
 export interface WorkerRecord {
   id: string;
   userId: string | null;
