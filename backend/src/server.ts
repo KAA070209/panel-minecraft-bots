@@ -3,6 +3,7 @@ import { createApp } from './app';
 import { BotManager } from './bots/BotManager';
 import { env } from './config/env';
 import { store } from './db/store';
+import { botLogCleanup } from './lib/logCleanup';
 import { realtime } from './realtime/ws';
 
 async function main(): Promise<void> {
@@ -15,6 +16,9 @@ async function main(): Promise<void> {
   await manager.init();
   await store.addSystemLog('INFO', 'Backend MineBotPanel siap', { port: env.port });
 
+  void botLogCleanup.run().catch((error) => console.error('[log-cleanup] gagal saat pembersihan awal:', error));
+  botLogCleanup.start();
+
   server.listen(env.port, () => {
     console.log(`[api] MineBotPanel API berjalan di http://localhost:${env.port}`);
     console.log(`[api] database: ${env.isPostgres ? 'PostgreSQL' : 'SQLite'}`);
@@ -26,6 +30,7 @@ async function main(): Promise<void> {
     if (shuttingDown) return;
     shuttingDown = true;
     console.log(`[api] ${signal} diterima, menghentikan bot...`);
+    botLogCleanup.stop();
     await manager.stopAll();
     realtime.close();
     server.close(() => {

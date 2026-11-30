@@ -68,6 +68,15 @@ async function exec(sql: string, params: unknown[] = []): Promise<void> {
   sqlite.prepare(sql).run(...(toSqlParams(params) as never[]));
 }
 
+async function execCount(sql: string, params: unknown[] = []): Promise<number> {
+  if (pool) {
+    const result = await pool.query(dollarize(sql), toSqlParams(params));
+    return result.rowCount ?? 0;
+  }
+  if (!sqlite) throw new Error('Database belum diinisialisasi');
+  return num(sqlite.prepare(sql).run(...(toSqlParams(params) as never[])).changes);
+}
+
 const str = (value: unknown, fallback = ''): string => (value === null || value === undefined ? fallback : String(value));
 const num = (value: unknown, fallback = 0): number => {
   const parsed = Number(value);
@@ -1324,6 +1333,11 @@ export const store = {
       [botId, Math.min(Math.max(limit, 1), 1000)]
     );
     return rows.map(mapLog).reverse();
+  },
+
+  /** Menghapus log bot yang dibuat pada atau sebelum `cutoff` dan mengembalikan jumlah baris terhapus. */
+  async deleteBotLogsUpTo(cutoff: string): Promise<number> {
+    return execCount('DELETE FROM bot_logs WHERE created_at <= ?', [cutoff]);
   },
 
   async addSystemLog(level: string, message: string, meta: Record<string, unknown> = {}): Promise<SystemLogRecord> {

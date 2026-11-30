@@ -174,6 +174,8 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `BOT_RUNTIME_DIR` | `./backend/runtime` | Tempat konfigurasi bot yang dihasilkan |
 | `RESTORE_BOTS_ON_BOOT` | `true` | Nyalakan ulang bot yang sebelumnya aktif saat backend start |
 | `MAX_LOGS_PER_BOT` | `1000` | Maksimal log yang disimpan per bot |
+| `LOG_CLEANUP_INTERVAL_MS` | `3600000` | Interval pembersihan otomatis log bot dalam ms (default 1 jam); cleanup juga dijalankan sekali saat backend start |
+| `BOT_LOG_RETENTION_MS` | `3600000` | Usia maksimal log bot sebelum dihapus dalam ms (default 1 jam); isi `0` untuk menghapus semua log tiap cleanup |
 | `DUITKU_MERCHANT_CODE` | kosong | Merchant Code Duitku (jika kosong, pembayaran dinonaktifkan) |
 | `DUITKU_API_KEY` | kosong | API Key Duitku untuk signature HMAC-SHA256 |
 | `DUITKU_ENV` | `sandbox` | `sandbox` atau `production` |
@@ -331,6 +333,8 @@ Backend tidak memodifikasi source `mc-afk-bot`. Setiap kali bot dijalankan:
 4. Event `bot:log` dan `bot:status` disiarkan ke browser pemilik bot melalui WebSocket `/ws`.
 5. Perintah dari konsol diteruskan ke `POST /api/command` worker dan hasilnya dikembalikan sebagai log.
 
+Log bot dibersihkan otomatis setiap `LOG_CLEANUP_INTERVAL_MS` (default 1 jam): log yang lebih tua dari `BOT_LOG_RETENTION_MS` (default 1 jam) dihapus dari database, termasuk saat backend pertama kali start. Log sistem (admin) tidak ikut terhapus.
+
 Status yang dikenal: `CREATED`, `STARTING`, `ONLINE`, `STOPPING`, `STOPPED`, `RESTARTING`, `ERROR`.
 
 ## Menjalankan dengan Docker
@@ -369,7 +373,7 @@ Batas resource container diatur di `docker-compose.yml` (`cpus` dan `mem_limit` 
 
 **Bot gagal start dengan `MICROSOFT_UNSUPPORTED`.** Ganti mode login menjadi `offline` dan pastikan server mengizinkan koneksi offline.
 
-**Log tidak muncul.** Pastikan bot berstatus `ONLINE`, lalu buka halaman konsol. Log lama tetap tersedia lewat endpoint `/api/bots/:id/logs`.
+**Log tidak muncul.** Pastikan bot berstatus `ONLINE`, lalu buka halaman konsol. Log dari lebih dari 1 jam lalu sudah dihapus otomatis (lihat `BOT_LOG_RETENTION_MS`), jadi tidak bisa lagi diambil lewat endpoint `/api/bots/:id/logs`.
 
 **Database SQLite belum ada.** Jalankan `npm run setup` untuk membuat tabel, lalu `npm run seed:admin` untuk akun admin (`npm run seed` jika ingin akun demo).
 

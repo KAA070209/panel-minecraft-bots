@@ -37,6 +37,8 @@ services:
       BOT_RUNTIME_DIR: /app/backend/runtime
       RESTORE_BOTS_ON_BOOT: 'true'
       MAX_LOGS_PER_BOT: 1000
+      LOG_CLEANUP_INTERVAL_MS: ${LOG_CLEANUP_INTERVAL_MS:-3600000}
+      BOT_LOG_RETENTION_MS: ${BOT_LOG_RETENTION_MS:-3600000}
       BOOTSTRAP_ADMIN: ${BOOTSTRAP_ADMIN:-true}
       SEED_DEMO: ${SEED_DEMO:-false}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@minebotpanel.local}

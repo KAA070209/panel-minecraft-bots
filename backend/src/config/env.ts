@@ -17,6 +17,12 @@ function int(value: string | undefined, fallback: number): number {
   return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
 }
 
+function nonNegativeInt(value: string | undefined, fallback: number): number {
+  if (value === undefined || value === '') return fallback;
+  const parsed = Number(value);
+  return Number.isFinite(parsed) && parsed >= 0 ? Math.floor(parsed) : fallback;
+}
+
 /**
  * Nilai untuk Express `trust proxy`:
  * - `false`/`0`: tidak mempercayai proxy (header X-Forwarded-For diabaikan)
@@ -66,6 +72,10 @@ export const env = {
   botRuntimeDir: resolveFromBackend(process.env.BOT_RUNTIME_DIR, './runtime'),
   restoreBotsOnBoot: bool(process.env.RESTORE_BOTS_ON_BOOT, true),
   maxLogsPerBot: int(process.env.MAX_LOGS_PER_BOT, 1000),
+  /** Interval pembersihan otomatis log bot dalam ms (default: 1 jam). */
+  logCleanupIntervalMs: int(process.env.LOG_CLEANUP_INTERVAL_MS, 3_600_000),
+  /** Hapus log bot yang lebih tua dari durasi ini dalam ms. 0 = hapus semua log. */
+  botLogRetentionMs: nonNegativeInt(process.env.BOT_LOG_RETENTION_MS, 3_600_000),
   cookieName: 'mbp_token',
   backendDir,
   projectRoot,
