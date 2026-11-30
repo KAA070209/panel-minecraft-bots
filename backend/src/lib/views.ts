@@ -14,6 +14,7 @@ export function publicUser(user: UserRecord): PublicUser {
     emailVerified: user.emailVerified,
     allowedIps: user.allowedIps,
     lastIp: user.lastIp,
+    discordId: user.discordId,
     proxyEnabled: user.proxyEnabled,
     proxyType: user.proxyType,
     proxyHost: user.proxyHost,

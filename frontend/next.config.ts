@@ -10,7 +10,8 @@ const privateRoutes = [
   '/admin/:path*',
   '/login',
   '/register',
-  '/forgot-password'
+  '/forgot-password',
+  '/auth/discord'
 ];
 
 const nextConfig: NextConfig = {

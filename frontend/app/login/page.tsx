@@ -5,7 +5,7 @@ import Link from 'next/link';
 import { ArrowRight, AtSign, Box, Clock3, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { isApprovalRequired, useAuth, type LoginApprovalRequired } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
-import { api, ApiError } from '@/lib/api';
+import { API_URL, api, ApiError } from '@/lib/api';
 import {
   AuthCheckbox,
   AuthDivider,
@@ -21,6 +21,37 @@ import {
   PasswordInput
 } from '@/components/auth-ui';
 import { afterAuthPath } from '@/lib/plans';
+
+const DISCORD_ERRORS: Record<string, { id: string; en: string }> = {
+  DISCORD_NOT_CONFIGURED: {
+    id: 'Login Discord belum dikonfigurasi. Hubungi admin panel untuk mengisi kredensial Discord OAuth.',
+    en: 'Discord sign-in is not configured. Ask the panel admin to set up Discord OAuth credentials.'
+  },
+  DISCORD_INVALID_STATE: {
+    id: 'Sesi login Discord kedaluwarsa. Silakan coba lagi.',
+    en: 'The Discord sign-in session expired. Please try again.'
+  },
+  DISCORD_OAUTH_FAILED: {
+    id: 'Login Discord gagal. Coba lagi dari awal.',
+    en: 'Discord sign-in failed. Please start again.'
+  },
+  DISCORD_EMAIL_NOT_VERIFIED: {
+    id: 'Email Discord harus terverifikasi sebelum dipakai login. Verifikasi email di akun Discord Anda.',
+    en: 'Your Discord email must be verified before signing in. Verify it in your Discord account.'
+  },
+  DISCORD_ALREADY_LINKED: {
+    id: 'Email ini sudah ditautkan ke akun Discord lain.',
+    en: 'This email is already linked to another Discord account.'
+  },
+  ACCOUNT_DISABLED: {
+    id: 'Akun dinonaktifkan. Hubungi admin panel.',
+    en: 'This account is disabled. Contact the panel admin.'
+  },
+  INTERNAL: {
+    id: 'Terjadi kesalahan saat login Discord. Coba lagi nanti.',
+    en: 'Something went wrong during Discord sign-in. Please try again later.'
+  }
+};
 
 export default function LoginPage() {
   const { login, verifyEmail, resendVerification, user, loading, navigate } = useAuth();
@@ -39,8 +70,11 @@ export default function LoginPage() {
   credentials.current = { email, password };
   const polling = useRef(false);
 
-  const nextParam = typeof window !== 'undefined' ? new URLSearchParams(window.location.search).get('next') : null;
+  const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+  const nextParam = query?.get('next') ?? null;
   const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/dashboard';
+  const discordErrorCode = query?.get('discord_error') ?? '';
+  const discordError = DISCORD_ERRORS[discordErrorCode] ?? DISCORD_ERRORS.INTERNAL;
 
   useEffect(() => {
     if (!loading && user && !submitting) navigate(afterAuthPath(user, safeNext));
@@ -172,14 +206,15 @@ export default function LoginPage() {
         subtitle={language === 'id' ? 'Masuk ke panel kontrol untuk mengelola instans bot Minecraft Anda secara real-time.' : 'Sign in to the control panel to manage your Minecraft bot instances in real time.'}
       />
 
+      {discordErrorCode ? <div className="mt-5"><AuthNotice>{discordError[language]}</AuthNotice></div> : null}
+
       <div className="mt-7 grid grid-cols-1 gap-3 sm:grid-cols-2">
-        <button
-          type="button"
-          onClick={() => setNotice(language === 'id' ? 'Masuk dengan Discord belum tersedia. Gunakan kredensial portal Anda.' : 'Discord sign-in is not available yet. Use your portal credentials.')}
+        <a
+          href={`${API_URL}/api/auth/discord/start?next=${encodeURIComponent(safeNext)}`}
           className="flex h-11 items-center justify-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.03] text-[12px] font-medium text-slate-200 transition hover:border-white/20 hover:bg-white/[0.06]"
         >
           <DiscordIcon className="h-4 w-4 text-[#8c9cff]" /> {language === 'id' ? 'Login Discord' : 'Discord Login'}
-        </button>
+        </a>
         <button
           type="button"
           onClick={() => setNotice(language === 'id' ? 'Autentikasi akun Minecraft belum tersedia. Gunakan kredensial portal Anda.' : 'Minecraft account authentication is not available yet. Use your portal credentials.')}

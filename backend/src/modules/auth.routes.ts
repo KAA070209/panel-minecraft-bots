@@ -1,11 +1,23 @@
 import bcrypt from 'bcryptjs';
 import crypto from 'node:crypto';
-import { Router } from 'express';
+import { Router, type Request, type Response } from 'express';
 import type { BotManager } from '../bots/BotManager';
 import { env } from '../config/env';
 import { store } from '../db/store';
 import { clearAuthCookie, isSessionValid, requireAuth, setAuthCookie, signToken, tokenFromRequest, verifyToken } from '../lib/auth';
 import { encryptSecret } from '../lib/crypto';
+import {
+  consumeDiscordPending,
+  consumeOAuthState,
+  createDiscordLogin,
+  errorCodeOf,
+  fetchDiscordProfile,
+  frontendAuthUrl,
+  frontendDiscordErrorUrl,
+  safeNextPath,
+  setDiscordPending,
+  type DiscordProfile
+} from '../lib/discord';
 import { realtime } from '../realtime/ws';
 import { asyncHandler, badRequest, conflict, forbidden, notFound, unauthorized } from '../lib/errors';
 import { getClientIp, isIpAllowed } from '../lib/ip';
@@ -25,6 +37,8 @@ import { applyPlanToUser } from '../lib/planActivation';
 import { DEFAULT_PLAN } from '../lib/plans';
 import { publicUser } from '../lib/views';
 import {
+  discordCallbackQuerySchema,
+  discordCompleteSchema,
   forgotPasswordSchema,
   loginApprovalDecisionSchema,
   loginApprovalIdParamSchema,
@@ -202,6 +216,61 @@ async function activateRegistration(registration: {
   });
   await store.deletePendingRegistration(registration.id);
   return user;
+}
+
+/**
+ * Cari akun berdasarkan id Discord. Untuk akun lama, email Discord yang sudah
+ * terverifikasi dipakai untuk menautkan otomatis ke akun dengan email sama.
+ * User benar-benar baru dibuat dengan password acak (reset lewat email OTP).
+ */
+async function resolveDiscordUser(profile: DiscordProfile): Promise<UserRecord> {
+  const linked = await store.findUserByDiscordId(profile.id);
+  if (linked) return linked;
+
+  const byEmail = await store.findUserByEmail(profile.email);
+  if (byEmail) {
+    if (byEmail.discordId && byEmail.discordId !== profile.id) {
+      throw conflict('Email ini sudah ditautkan ke akun Discord lain.', 'DISCORD_ALREADY_LINKED');
+    }
+    const updated = await store.updateUser(byEmail.id, {
+      discord_id: profile.id,
+      ...(byEmail.emailVerified ? {} : { email_verified: true, email_verified_at: new Date().toISOString() })
+    });
+    if (!updated) throw badRequest('Akun tidak ditemukan', 'INVALID_SESSION');
+    await store.addSystemLog('INFO', `Akun ditautkan ke Discord: ${updated.email}`, { userId: updated.id });
+    return updated;
+  }
+
+  const created = await store.createUser({
+    name: profile.displayName,
+    email: profile.email,
+    passwordHash: await bcrypt.hash(crypto.randomBytes(32).toString('base64url'), 10),
+    discordId: profile.id,
+    emailVerified: true,
+    emailVerifiedAt: new Date().toISOString()
+  });
+  await store.createWorker({
+    userId: created.id,
+    name: `Worker ${created.name}`,
+    maxBots: created.botLimit,
+    status: 'OFFLINE'
+  });
+  await store.addSystemLog('INFO', `User baru dari Discord: ${created.email}`, { userId: created.id });
+  return created;
+}
+
+/** Bagian akhir login Discord: IP, proxy, paket default, dan cookie sesi. */
+async function completeDiscordSession(req: Request, res: Response, user: UserRecord): Promise<PublicUser> {
+  const clientIp = getClientIp(req);
+  await store.updateUser(user.id, { lastIp: clientIp });
+  await store.assignProxyFromPool(user.id);
+  const activeUser = await store.findUserById(user.id);
+  if (!activeUser) throw unauthorized('User tidak ditemukan', 'INVALID_SESSION');
+  const userWithPlan = await ensureDefaultPlan(activeUser);
+  const token = signToken(activeUser.id, activeUser.role, activeUser.sessionVersion);
+  setAuthCookie(res, token);
+  await store.addSystemLog('INFO', `Login Discord berhasil: ${activeUser.email}`, { userId: activeUser.id });
+  return userWithPlan;
 }
 
 export function createAuthRoutes(manager: BotManager): Router {
@@ -511,6 +580,68 @@ export function createAuthRoutes(manager: BotManager): Router {
       const token = signToken(activeUser.id, activeUser.role, activeUser.sessionVersion);
       setAuthCookie(res, token);
       res.json({ user: userWithPlan, token });
+    })
+  );
+
+  // ---- login Discord (OAuth2 authorization code + PKCE) ------------------
+  // State/PKCE disimpan di cookie httpOnly; code ditukar backend dengan
+  // client_secret. Frontend hanya menerima redirect ke halaman /auth/discord.
+
+  router.get('/discord/start', (req, res) => {
+    const next = safeNextPath(req.query.next);
+    const authorizeUrl = createDiscordLogin(res, next);
+    if (!authorizeUrl) return res.redirect(frontendDiscordErrorUrl('DISCORD_NOT_CONFIGURED'));
+    return res.redirect(authorizeUrl);
+  });
+
+  router.get(
+    '/discord/callback',
+    asyncHandler(async (req, res) => {
+      let next = '';
+      try {
+        const input = parseBody(discordCallbackQuerySchema, req.query);
+        const oauthState = consumeOAuthState(req, res, input.state);
+        next = safeNextPath(oauthState?.next);
+        if (!oauthState) throw badRequest('State login Discord tidak valid atau kedaluwarsa.', 'DISCORD_INVALID_STATE');
+
+        const profile = await fetchDiscordProfile(input.code, oauthState.codeVerifier);
+        const user = await resolveDiscordUser(profile);
+        if (!user.active) throw forbidden('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
+
+        const clientIp = getClientIp(req);
+        if (!isIpAllowed(user.allowedIps, clientIp)) {
+          const approval = await requestLoginApproval(user, clientIp, req.headers['user-agent'] || null, 'LOGIN');
+          if (approval) {
+            setDiscordPending(res, user.id);
+            return res.redirect(frontendAuthUrl('approval', { approvalId: approval.id, next }));
+          }
+        }
+
+        await completeDiscordSession(req, res, user);
+        return res.redirect(frontendAuthUrl('success', { next }));
+      } catch (error) {
+        console.error('[discord] callback gagal:', error);
+        return res.redirect(frontendDiscordErrorUrl(errorCodeOf(error)));
+      }
+    })
+  );
+
+  router.post(
+    '/discord/complete',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(discordCompleteSchema, req.body);
+      // Cookie pending hanya dibuat callback setelah OAuth berhasil, jadi user
+      // tidak bisa menyelesaikan login tanpa membuktikan kepemilikan Discord.
+      const userId = consumeDiscordPending(req, res);
+      if (!userId) {
+        throw badRequest('Sesi login Discord berakhir. Silakan login lagi.', 'DISCORD_INVALID_STATE');
+      }
+      const user = await store.findUserById(userId);
+      if (!user) throw unauthorized('User tidak ditemukan', 'INVALID_SESSION');
+      if (!user.active) throw forbidden('Akun dinonaktifkan', 'ACCOUNT_DISABLED');
+      await consumeApprovedLogin({ approvalId: input.approvalId, userId: user.id, ip: getClientIp(req) });
+      const activeUser = await completeDiscordSession(req, res, user);
+      res.json({ user: activeUser });
     })
   );
 

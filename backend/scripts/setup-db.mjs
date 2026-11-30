@@ -62,6 +62,13 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
       if (!sessionColumn.rowCount) {
         await pool.query('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
       }
+      const discordColumn = await pool.query(
+        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'discord_id' LIMIT 1"
+      );
+      if (!discordColumn.rowCount) await pool.query('ALTER TABLE users ADD COLUMN discord_id TEXT');
+      await pool.query(
+        'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord_id ON users(discord_id) WHERE discord_id IS NOT NULL'
+      );
     }
     console.log('PostgreSQL schema siap.');
   } finally {
@@ -100,6 +107,11 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   if (!userColumns.includes('session_version')) {
     db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
   }
+  const userColumnsAfterSchema = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+  if (!userColumnsAfterSchema.includes('discord_id')) {
+    db.exec('ALTER TABLE users ADD COLUMN discord_id TEXT');
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord_id ON users(discord_id) WHERE discord_id IS NOT NULL');
   db.close();
   console.log(`SQLite database siap: ${dbPath}`);
 }

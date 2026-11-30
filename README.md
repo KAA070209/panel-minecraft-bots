@@ -20,6 +20,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 
 - Landing page lengkap dengan penjelasan fitur, cara kerja, harga, FAQ, dan CTA.
 - Autentikasi register/login/logout memakai JWT dalam cookie `httpOnly`; logout mencabut token di server sehingga sesi lama tidak bisa dipakai lagi.
+- Login Discord (OAuth2 + PKCE): akun baru dibuat otomatis atau ditautkan lewat email Discord yang terverifikasi, dengan alur persetujuan IP baru yang sama.
 - Pemilihan paket saat pertama kali login; kuota bot divalidasi backend saat create/start.
 - Dashboard terlindungi dengan statistik bot, uptime, dan aktivitas terbaru.
 - CRUD bot: buat, edit, hapus, dan lihat detail bot.
@@ -181,7 +182,10 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `DUITKU_ENV` | `sandbox` | `sandbox` atau `production` |
 | `DUITKU_CALLBACK_URL` | kosong | URL publik callback Duitku (production wajib diisi) |
 | `DUITKU_RETURN_URL` | kosong | URL halaman tujuan setelah user selesai bayar |
-| `FRONTEND_URL` | `http://localhost:3000` | Base URL frontend untuk return URL default |
+| `FRONTEND_URL` | `http://localhost:3000` | Base URL frontend untuk return URL default dan redirect login Discord |
+| `DISCORD_CLIENT_ID` | kosong | Client ID aplikasi Discord untuk login panel (kosong = tombol Discord menampilkan pesan belum dikonfigurasi) |
+| `DISCORD_CLIENT_SECRET` | kosong | Client Secret Discord; hanya dipakai backend untuk menukar authorization code |
+| `DISCORD_REDIRECT_URI` | kosong | Callback backend yang didaftarkan di Discord, mis. `http://localhost:4000/api/auth/discord/callback` |
 | `RESEND_API_KEY` | kosong | API key Resend; jika diisi, email dikirim lewat HTTPS dan SMTP diabaikan (disarankan di Railway/Render/Fly) |
 | `RESEND_FROM` | kosong | Alamat pengirim Resend yang sudah diverifikasi |
 | `RESEND_API_URL` | `https://api.resend.com/emails` | Endpoint API Resend (biasanya tidak perlu diubah) |
@@ -260,6 +264,41 @@ Pendaftaran wajib melalui dua langkah: `POST /auth/register` menyimpan data pend
 | PATCH | `/auth/profile` | Ubah nama/email/preferensi notifikasi |
 | POST | `/auth/password` | Ubah password |
 | DELETE | `/auth/account` | Hapus akun beserta bot |
+| GET | `/auth/discord/start?next=/dashboard` | Mulai OAuth Discord (redirect ke Discord; butuh 3 variabel `DISCORD_*`) |
+| GET | `/auth/discord/callback?code=...&state=...` | Callback Discord: tukar code, buat/tautkan user, lalu redirect ke frontend |
+| POST | `/auth/discord/complete` | Selesaikan login Discord setelah IP baru disetujui (`{ approvalId }`) |
+
+### Login dengan Discord
+
+Tombol **Login Discord** di `/login` memakai OAuth2 authorization code + PKCE.
+State dan PKCE verifier disimpan di cookie `httpOnly`, sedangkan `client_secret`
+hanya dipakai backend saat menukar kode ke Discord. Langkah menyiapkannya:
+
+1. Buat aplikasi di https://discord.com/developers/applications → **OAuth2**.
+2. Tambahkan redirect URI di **OAuth2 → Redirects**, misalnya
+   `http://localhost:4000/api/auth/discord/callback` saat development, atau
+   `https://api.domain-anda.com/api/auth/discord/callback` di produksi.
+   URL ini harus sama persis dengan `DISCORD_REDIRECT_URI`.
+3. Isi `DISCORD_CLIENT_ID`, `DISCORD_CLIENT_SECRET`, dan `DISCORD_REDIRECT_URI`
+   di `.env`, lalu restart backend. Tanpa ketiganya, tombol Discord menampilkan
+   pesan "belum dikonfigurasi".
+4. Pastikan `FRONTEND_URL` menunjuk ke alamat panel yang bisa diakses browser,
+   karena Discord akan mengembalikan user ke halaman `/auth/discord` di sana.
+
+Perilaku akun:
+
+- Email Discord **harus terverifikasi** (`scope=identify email`); jika tidak,
+  login ditolak dengan `DISCORD_EMAIL_NOT_VERIFIED`.
+- Jika `discord_id` sudah dikenal, akun tersebut langsung dipakai.
+- Jika belum, akun dicari berdasarkan email Discord. Email yang sama akan
+  ditautkan otomatis (dan ditandai terverifikasi). Link gagal bila email itu
+  sudah ditautkan ke ID Discord lain (`DISCORD_ALREADY_LINKED`).
+- User benar-benar baru dibuat otomatis dengan password acak, worker miliknya,
+  dan paket Free aktif. Untuk bisa login dengan password, user perlu reset
+  password lewat email OTP (pastikan SMTP/Resend aktif).
+- Login Discord tetap memakai persetujuan IP baru. Setelah disetujui lewat email
+  atau dashboard, halaman `/auth/discord` memanggil `/auth/discord/complete`
+  secara otomatis (cookie pending berumur 10 menit).
 
 ### Persetujuan IP baru (menggantikan blokir IP)
 

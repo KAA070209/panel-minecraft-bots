@@ -44,6 +44,8 @@ export interface UserRecord {
   allowedIps: string[];
   /** IP terakhir yang terdeteksi saat login/request terautentikasi. */
   lastIp: string | null;
+  /** ID akun Discord yang ditautkan ke user ini (login Discord). */
+  discordId: string | null;
   proxyEnabled: boolean;
   proxyType: 'socks4' | 'socks5';
   proxyHost: string | null;
@@ -67,6 +69,7 @@ export interface PublicUser {
   emailVerified: boolean;
   allowedIps: string[];
   lastIp: string | null;
+  discordId: string | null;
   proxyEnabled: boolean;
   proxyType: 'socks4' | 'socks5';
   proxyHost: string | null;

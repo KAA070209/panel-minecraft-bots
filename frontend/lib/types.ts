@@ -22,6 +22,7 @@ export interface User {
   emailVerified: boolean;
   allowedIps: string[];
   lastIp: string | null;
+  discordId?: string | null;
   proxyEnabled: boolean;
   proxyType: 'socks4' | 'socks5';
   proxyHost: string | null;

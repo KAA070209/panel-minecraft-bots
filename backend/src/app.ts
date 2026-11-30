@@ -57,6 +57,7 @@ export function createApp(manager: BotManager): express.Express {
     message: { error: 'Terlalu banyak percobaan login, coba lagi nanti.' }
   });
   app.use('/api/auth/login', authLimiter);
+  app.use('/api/auth/discord', authLimiter);
   app.use('/api/auth/register', authLimiter);
   app.use('/api/auth/verify-email', authLimiter);
   app.use('/api/auth/resend-verification', authLimiter);

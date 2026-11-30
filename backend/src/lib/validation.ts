@@ -64,6 +64,17 @@ export const loginApprovalIdParamSchema = z.object({
   id: z.string().trim().min(1).max(64)
 });
 
+/** Callback OAuth Discord; state sudah diverifikasi lewat cookie httpOnly. */
+export const discordCallbackQuerySchema = z.object({
+  code: z.string().trim().min(1),
+  state: z.string().trim().min(1)
+});
+
+/** Selesaikan login Discord setelah persetujuan IP baru. */
+export const discordCompleteSchema = z.object({
+  approvalId: z.string().trim().min(1).max(64)
+});
+
 export const verifyEmailSchema = z.object({
   email: z.string().trim().toLowerCase().email('Email tidak valid'),
   code: z.string().trim().regex(/^\d{6}$/, 'Kode OTP harus 6 digit')

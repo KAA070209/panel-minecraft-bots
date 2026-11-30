@@ -110,6 +110,7 @@ function mapUser(row: Row): UserRecord {
     sessionVersion: num(row.session_version, 0),
     allowedIps: json<string[]>(row.allowed_ips, []).filter((ip): ip is string => typeof ip === 'string'),
     lastIp: row.last_ip ? str(row.last_ip) : null,
+    discordId: row.discord_id ? str(row.discord_id) : null,
     proxyEnabled: bool(row.proxy_enabled),
     proxyType: str(row.proxy_type, 'socks5') === 'socks4' ? 'socks4' : 'socks5',
     proxyHost: row.proxy_host ? str(row.proxy_host) : null,
@@ -464,6 +465,29 @@ async function migrateLastIp(): Promise<void> {
   }
 }
 
+/** Login Discord: kolom id Discord dan indeks unik untuk database lama. */
+async function migrateDiscordLogin(): Promise<void> {
+  const discordIndex = 'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord_id ON users(discord_id) WHERE discord_id IS NOT NULL';
+  if (pool) {
+    const table = await pool.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users' LIMIT 1"
+    );
+    if (!table.rows.length) return;
+    const column = await pool.query(
+      "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'discord_id' LIMIT 1"
+    );
+    if (!column.rows.length) await pool.query('ALTER TABLE users ADD COLUMN discord_id TEXT');
+    await pool.query(discordIndex);
+    return;
+  }
+  if (!sqlite) return;
+  const columns = sqlite.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  if (!columns.some((column) => column.name === 'discord_id')) {
+    sqlite.exec('ALTER TABLE users ADD COLUMN discord_id TEXT');
+  }
+  sqlite.exec(discordIndex);
+}
+
 /** Proxy per user untuk koneksi bot ke server Minecraft. */
 async function migrateProxyConfig(): Promise<void> {
   const columns = [
@@ -739,6 +763,7 @@ export const store = {
     await migrateSessionVersion();
     await migrateAllowedIps();
     await migrateLastIp();
+    await migrateDiscordLogin();
     await migrateProxyConfig();
     await migratePendingRegistrations();
     await migrateLoginApprovals();
@@ -767,6 +792,11 @@ export const store = {
     return rows[0] ? mapUser(rows[0]) : null;
   },
 
+  async findUserByDiscordId(discordId: string): Promise<UserRecord | null> {
+    const rows = await query('SELECT * FROM users WHERE discord_id = ? LIMIT 1', [discordId]);
+    return rows[0] ? mapUser(rows[0]) : null;
+  },
+
   async createUser(input: {
     name: string;
     email: string;
@@ -778,6 +808,7 @@ export const store = {
     emailVerified?: boolean;
     emailVerifiedAt?: string | null;
     allowedIps?: string[];
+    discordId?: string | null;
   }): Promise<UserRecord> {
     const existing = await this.findUserByEmail(input.email);
     if (existing) throw conflict('Email sudah terdaftar', 'EMAIL_TAKEN');
@@ -785,8 +816,8 @@ export const store = {
     const id = crypto.randomUUID();
     const allowedIps = [...new Set((input.allowedIps ?? []).map((value) => normalizeIpEntry(String(value))).filter(Boolean))];
     await exec(
-      `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, plan_selected, active, notification_enabled, email_verified, email_verified_at, session_version, allowed_ips, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0, ?, ?, ?)`,
+      `INSERT INTO users (id, name, email, password_hash, role, plan, bot_limit, plan_selected, active, notification_enabled, email_verified, email_verified_at, session_version, allowed_ips, discord_id, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1, 1, ?, ?, 0, ?, ?, ?, ?)`,
       [
         id,
         input.name,
@@ -799,6 +830,7 @@ export const store = {
         input.emailVerified ? 1 : 0,
         input.emailVerifiedAt || null,
         JSON.stringify(allowedIps),
+        input.discordId || null,
         now,
         now
       ]
@@ -866,6 +898,9 @@ export const store = {
     if (patch.lastIp !== undefined && patch.last_ip === undefined) {
       patch.last_ip = patch.lastIp;
     }
+    if (patch.discordId !== undefined && patch.discord_id === undefined) {
+      patch.discord_id = patch.discordId || null;
+    }
     await buildUpdate('users', id, patch, [
       'name',
       'email',
@@ -881,6 +916,7 @@ export const store = {
       'session_version',
       'allowed_ips',
       'last_ip',
+      'discord_id',
       'proxy_enabled',
       'proxy_type',
       'proxy_host',

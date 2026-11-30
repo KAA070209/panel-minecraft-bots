@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS users (
   session_version INTEGER NOT NULL DEFAULT 0,
   allowed_ips TEXT NOT NULL DEFAULT '[]',
   last_ip TEXT,
+  discord_id TEXT,
   proxy_enabled INTEGER NOT NULL DEFAULT 0,
   proxy_type TEXT NOT NULL DEFAULT 'socks5',
   proxy_host TEXT,
@@ -37,6 +38,9 @@ CREATE TABLE IF NOT EXISTS servers (
   updated_at TEXT NOT NULL,
   FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 );
+
+-- Discord OAuth: satu akun Discord hanya bisa ditautkan ke satu user panel.
+CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord_id ON users(discord_id) WHERE discord_id IS NOT NULL;
 
 CREATE INDEX IF NOT EXISTS idx_servers_user ON servers(user_id);
 

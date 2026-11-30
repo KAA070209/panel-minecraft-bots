@@ -85,6 +85,13 @@ export const env = {
   duitkuCallbackUrl: process.env.DUITKU_CALLBACK_URL || '',
   duitkuReturnUrl: process.env.DUITKU_RETURN_URL || '',
   frontendUrl: process.env.FRONTEND_URL || 'http://localhost:3000',
+  /** OAuth Discord untuk login panel (client secret hanya dipakai backend). */
+  discordClientId: process.env.DISCORD_CLIENT_ID || '',
+  discordClientSecret: process.env.DISCORD_CLIENT_SECRET || '',
+  discordRedirectUri: process.env.DISCORD_REDIRECT_URI || '',
+  discordEnabled: Boolean(
+    process.env.DISCORD_CLIENT_ID && process.env.DISCORD_CLIENT_SECRET && process.env.DISCORD_REDIRECT_URI
+  ),
   paymentEnabled: Boolean(process.env.DUITKU_MERCHANT_CODE && process.env.DUITKU_API_KEY),
   workerSecret: process.env.WORKER_SECRET || 'dev-worker-secret-change-me',
   workerHeartbeatTimeoutMs: int(process.env.WORKER_HEARTBEAT_TIMEOUT_MS, 30000),
