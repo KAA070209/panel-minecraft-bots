@@ -28,7 +28,7 @@ export function planLabel(plan: string): string {
   return PLAN_LABELS[plan] || plan;
 }
 
-/** User baru wajib memilih paket sebelum memakai dashboard. */
+/** Cadangan bila paket belum terkonfirmasi (mis. sesi lama); normalnya Free sudah aktif otomatis dari backend. */
 export function afterAuthPath(user: User | null, fallback = '/dashboard'): string {
   return user && !user.planSelected ? '/dashboard/plans' : fallback;
 }
