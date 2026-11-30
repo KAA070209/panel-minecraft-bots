@@ -96,6 +96,13 @@ check('loadConfig applies CLI args', cfg.server.host === 'example.com' && cfg.se
 const envCfg = loadConfig([], { MC_HOST: 'env.com', MC_PORT: '25566', MC_AFK_MODE: 'look' });
 check('loadConfig applies env vars', envCfg.server.host === 'env.com' && envCfg.server.port === 25566 && envCfg.afk.mode === 'look');
 
+check('default edition java', loadConfig([], {}).edition === 'java');
+check('MC_EDITION=bedrock', loadConfig([], { MC_EDITION: 'bedrock' }).edition === 'bedrock');
+check('--edition bedrock', loadConfig(['--edition', 'bedrock'], {}).edition === 'bedrock');
+let editionThrew = false;
+try { loadConfig([], { MC_EDITION: 'bedrock-edition' }); } catch { editionThrew = true; }
+check('unknown edition rejected', editionThrew);
+
 const inverted = loadConfig(['--afkInterval', '20000'], {});
 check('maxInterval never below minInterval', inverted.afk.maxIntervalMs >= inverted.afk.minIntervalMs);
 

@@ -23,6 +23,7 @@ export type BotStatus =
   | 'RECOVERING'
   | 'ERROR';
 export type AuthMode = 'offline' | 'microsoft';
+export type MinecraftEdition = 'java' | 'bedrock';
 export type WorkerStatus = 'ONLINE' | 'BUSY' | 'OFFLINE' | 'DRAINING' | 'ERROR';
 
 export interface UserRecord {
@@ -148,6 +149,7 @@ export interface ServerRecord {
   name: string;
   host: string;
   port: number;
+  edition: MinecraftEdition;
   minecraftVersion: string;
   createdAt: string;
   updatedAt: string;
@@ -235,6 +237,7 @@ export interface BotRecord {
   containerId: string | null;
   host: string;
   port: number;
+  edition: MinecraftEdition;
   minecraftVersion: string;
   authMode: AuthMode;
   username: string;

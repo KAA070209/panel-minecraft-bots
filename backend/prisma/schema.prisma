@@ -100,6 +100,7 @@ model Server {
   name            String
   host            String
   port            Int
+  edition         String  @default("java")
   minecraftVersion String  @map("minecraft_version")
   createdAt       DateTime @default(now()) @map("created_at")
   updatedAt       DateTime @updatedAt @map("updated_at")
@@ -138,6 +139,7 @@ model Bot {
   containerId      String?   @map("container_id")
   host             String
   port             Int
+  edition          String    @default("java")
   minecraftVersion String    @map("minecraft_version")
   authMode         String    @default("offline") @map("auth_mode")
   username         String

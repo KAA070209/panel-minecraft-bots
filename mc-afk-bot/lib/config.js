@@ -18,6 +18,7 @@ const MAX_FARM_SPAN = 256;
 const DEFAULTS = {
   server: { host: 'valoriasmp.id', port: 25565 },
   account: { username: 'jack01' },
+  edition: 'java',
   version: null,
   proxy: { enabled: false, type: 'socks5', host: null, port: null, username: null, password: null },
   join: { spawnTimeoutMs: 90000, autoJoin: true, autoReconnect: true },
@@ -313,6 +314,7 @@ function fromEnv(env) {
   if (env.MC_HOST) out.server = { host: env.MC_HOST };
   if (env.MC_PORT) out.server = { ...out.server, port: Number(env.MC_PORT) };
   if (env.MC_USERNAME) out.account = { ...out.account, username: env.MC_USERNAME };
+  if (env.MC_EDITION) out.edition = env.MC_EDITION;
   if (env.MC_VERSION) out.version = env.MC_VERSION;
   if (env.MC_REGISTER_MODE) out.register = { mode: env.MC_REGISTER_MODE };
   if (env.MC_REGISTER_PASSWORD) out.register = { ...out.register, password: env.MC_REGISTER_PASSWORD };
@@ -378,6 +380,7 @@ function fromArgs(args) {
   if (args.host) out.server = { host: args.host };
   if (args.port) out.server = { ...out.server, port: Number(args.port) };
   if (args.username || args.name) out.account = { ...out.account, username: args.username || args.name };
+  if (args.edition) out.edition = args.edition;
   if (args.version) out.version = args.version;
   if (args.register) out.register = { mode: args.register };
   if (args.registerPassword) out.register = { ...out.register, password: args.registerPassword };
@@ -500,6 +503,10 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
   config = mergeDeep(config, argsConfig);
 
   config.server.port = Number(config.server.port);
+  config.edition = String(config.edition || 'java').trim().toLowerCase();
+  if (config.edition !== 'java' && config.edition !== 'bedrock') {
+    throw new Error(`edition tidak dikenal: ${JSON.stringify(config.edition)} (pakai "java" atau "bedrock")`);
+  }
   if (!config.startup || typeof config.startup !== 'object') config.startup = { ...DEFAULTS.startup };
   config.startup.stopAll = config.startup.stopAll !== false
     && config.startup.stopAll !== '0'

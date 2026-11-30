@@ -139,6 +139,7 @@ export class BotManager {
       name: bot.name,
       host: bot.host,
       port: bot.port,
+      edition: bot.edition,
       minecraftVersion: bot.minecraftVersion || null,
       authMode: bot.authMode,
       username: bot.username || sanitizeUsername(bot.name),
@@ -234,6 +235,7 @@ export class BotManager {
         await workerRestartBot(worker, botId, {
           host: bot.host,
           port: bot.port,
+          edition: bot.edition,
           minecraftVersion: bot.minecraftVersion || null,
           authMode: bot.authMode,
           username: bot.username || sanitizeUsername(bot.name),

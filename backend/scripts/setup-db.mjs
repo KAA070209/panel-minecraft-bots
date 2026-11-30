@@ -20,11 +20,34 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
     const table = await pool.query(
       "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'users' LIMIT 1"
     );
-    const column = table.rowCount
-      ? await pool.query(
-          "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'plan_selected' LIMIT 1"
-        )
-      : null;
+    // Database lama: lengkapi kolom users SEBELUM schema.sql dijalankan, karena
+    // schema membuat indeks unik pada users(discord_id) dan akan gagal jika
+    // kolom tersebut belum ada.
+    if (table.rowCount) {
+      const userCols = await pool.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users'"
+      );
+      const userNames = new Set(userCols.rows.map((r) => r.column_name));
+      for (const [name, sql] of [
+        ['discord_id', 'ALTER TABLE users ADD COLUMN discord_id TEXT'],
+        ['session_version', 'ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0'],
+        ['allowed_ips', "ALTER TABLE users ADD COLUMN allowed_ips TEXT NOT NULL DEFAULT '[]'"],
+        ['last_ip', 'ALTER TABLE users ADD COLUMN last_ip TEXT'],
+        ['proxy_enabled', 'ALTER TABLE users ADD COLUMN proxy_enabled INTEGER NOT NULL DEFAULT 0'],
+        ['proxy_type', "ALTER TABLE users ADD COLUMN proxy_type TEXT NOT NULL DEFAULT 'socks5'"],
+        ['proxy_host', 'ALTER TABLE users ADD COLUMN proxy_host TEXT'],
+        ['proxy_port', 'ALTER TABLE users ADD COLUMN proxy_port INTEGER'],
+        ['proxy_username', 'ALTER TABLE users ADD COLUMN proxy_username TEXT'],
+        ['proxy_password_cipher', 'ALTER TABLE users ADD COLUMN proxy_password_cipher TEXT']
+      ]) {
+        if (!userNames.has(name)) await pool.query(sql);
+      }
+      // Baris yang sudah ada dianggap sudah memilih paket.
+      if (!userNames.has('plan_selected')) {
+        await pool.query('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
+        await pool.query('UPDATE users SET plan_selected = 1');
+      }
+    }
     const botsTable = await pool.query(
       "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'bots' LIMIT 1"
     );
@@ -35,6 +58,17 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
       const names = new Set(botCols.rows.map((r) => r.column_name));
       if (!names.has('worker_id')) await pool.query('ALTER TABLE bots ADD COLUMN worker_id TEXT');
       if (!names.has('container_id')) await pool.query('ALTER TABLE bots ADD COLUMN container_id TEXT');
+      if (!names.has('edition')) await pool.query("ALTER TABLE bots ADD COLUMN edition TEXT NOT NULL DEFAULT 'java'");
+    }
+    const serversTable = await pool.query(
+      "SELECT 1 FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'servers' LIMIT 1"
+    );
+    if (serversTable.rowCount) {
+      const serverCols = await pool.query(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'servers'"
+      );
+      const names = new Set(serverCols.rows.map((r) => r.column_name));
+      if (!names.has('edition')) await pool.query("ALTER TABLE servers ADD COLUMN edition TEXT NOT NULL DEFAULT 'java'");
     }
     await pool.query(schema);
     const orderCols = await pool.query(
@@ -50,26 +84,6 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
     ]) {
       if (!orderNames.has(name)) await pool.query(`ALTER TABLE orders ADD COLUMN ${name} ${type}`);
     }
-    // Database lama: baris yang sudah ada dianggap sudah memilih paket.
-    if (table.rowCount && !column?.rowCount) {
-      await pool.query('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
-      await pool.query('UPDATE users SET plan_selected = 1');
-    }
-    if (table.rowCount) {
-      const sessionColumn = await pool.query(
-        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'session_version' LIMIT 1"
-      );
-      if (!sessionColumn.rowCount) {
-        await pool.query('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
-      }
-      const discordColumn = await pool.query(
-        "SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'users' AND column_name = 'discord_id' LIMIT 1"
-      );
-      if (!discordColumn.rowCount) await pool.query('ALTER TABLE users ADD COLUMN discord_id TEXT');
-      await pool.query(
-        'CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord_id ON users(discord_id) WHERE discord_id IS NOT NULL'
-      );
-    }
     console.log('PostgreSQL schema siap.');
   } finally {
     await pool.end();
@@ -84,6 +98,35 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
     const botColumns = db.prepare('PRAGMA table_info(bots)').all().map((c) => c.name);
     if (!botColumns.includes('worker_id')) db.exec('ALTER TABLE bots ADD COLUMN worker_id TEXT');
     if (!botColumns.includes('container_id')) db.exec('ALTER TABLE bots ADD COLUMN container_id TEXT');
+    if (!botColumns.includes('edition')) db.exec("ALTER TABLE bots ADD COLUMN edition TEXT NOT NULL DEFAULT 'java'");
+  }
+  if (tableNames.includes('servers')) {
+    const serverColumns = db.prepare('PRAGMA table_info(servers)').all().map((c) => c.name);
+    if (!serverColumns.includes('edition')) db.exec("ALTER TABLE servers ADD COLUMN edition TEXT NOT NULL DEFAULT 'java'");
+  }
+  // Sama seperti PostgreSQL: kolom users harus ada sebelum schema.sql membuat
+  // indeks unik pada discord_id.
+  if (tableNames.includes('users')) {
+    const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
+    for (const [name, sql] of [
+      ['discord_id', 'ALTER TABLE users ADD COLUMN discord_id TEXT'],
+      ['session_version', 'ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0'],
+      ['allowed_ips', "ALTER TABLE users ADD COLUMN allowed_ips TEXT NOT NULL DEFAULT '[]'"],
+      ['last_ip', 'ALTER TABLE users ADD COLUMN last_ip TEXT'],
+      ['proxy_enabled', 'ALTER TABLE users ADD COLUMN proxy_enabled INTEGER NOT NULL DEFAULT 0'],
+      ['proxy_type', "ALTER TABLE users ADD COLUMN proxy_type TEXT NOT NULL DEFAULT 'socks5'"],
+      ['proxy_host', 'ALTER TABLE users ADD COLUMN proxy_host TEXT'],
+      ['proxy_port', 'ALTER TABLE users ADD COLUMN proxy_port INTEGER'],
+      ['proxy_username', 'ALTER TABLE users ADD COLUMN proxy_username TEXT'],
+      ['proxy_password_cipher', 'ALTER TABLE users ADD COLUMN proxy_password_cipher TEXT']
+    ]) {
+      if (!userColumns.includes(name)) db.exec(sql);
+    }
+    // Baris yang sudah ada dianggap sudah memilih paket.
+    if (!userColumns.includes('plan_selected')) {
+      db.exec('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
+      db.exec('UPDATE users SET plan_selected = 1');
+    }
   }
 
   db.exec(schema);
@@ -97,21 +140,6 @@ if (/^postgres(ql)?:\/\//i.test(rawUrl)) {
   ]) {
     if (!orderColumns.includes(name)) db.exec(`ALTER TABLE orders ADD COLUMN ${name} ${type}`);
   }
-  // Cek setelah schema dijalankan: pada database baru kolom sudah dibuat
-  // oleh CREATE TABLE, sehingga ALTER TABLE akan error duplicate column.
-  const userColumns = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-  if (!userColumns.includes('plan_selected')) {
-    db.exec('ALTER TABLE users ADD COLUMN plan_selected INTEGER NOT NULL DEFAULT 0');
-    db.exec('UPDATE users SET plan_selected = 1');
-  }
-  if (!userColumns.includes('session_version')) {
-    db.exec('ALTER TABLE users ADD COLUMN session_version INTEGER NOT NULL DEFAULT 0');
-  }
-  const userColumnsAfterSchema = db.prepare('PRAGMA table_info(users)').all().map((c) => c.name);
-  if (!userColumnsAfterSchema.includes('discord_id')) {
-    db.exec('ALTER TABLE users ADD COLUMN discord_id TEXT');
-  }
-  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_discord_id ON users(discord_id) WHERE discord_id IS NOT NULL');
   db.close();
   console.log(`SQLite database siap: ${dbPath}`);
 }

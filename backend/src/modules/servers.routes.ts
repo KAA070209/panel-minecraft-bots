@@ -32,7 +32,14 @@ export function createServerRoutes(): Router {
     '/:id',
     asyncHandler(async (req: AuthedRequest, res) => {
       const input = parseBody(serverSchema.partial(), req.body);
-      const server = await store.updateServer(req.user!.id, req.params.id, input as Record<string, unknown>);
+      // store.buildUpdate memakai nama kolom snake_case, bukan field camelCase dari Zod.
+      const patch: Record<string, unknown> = {};
+      if (input.name !== undefined) patch.name = input.name;
+      if (input.host !== undefined) patch.host = input.host;
+      if (input.port !== undefined) patch.port = input.port;
+      if (input.edition !== undefined) patch.edition = input.edition;
+      if (input.minecraftVersion !== undefined) patch.minecraft_version = input.minecraftVersion;
+      const server = await store.updateServer(req.user!.id, req.params.id, patch);
       if (!server) throw notFound('Server tidak ditemukan');
       res.json({ server: publicServer(server) });
     })

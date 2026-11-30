@@ -701,7 +701,7 @@ export default function AdminPage() {
                 <div className="min-w-0">
                   <p className="truncate font-medium text-white">{bot.name}</p>
                   <p className="truncate text-xs text-slate-500">
-                    {bot.owner?.email || '—'} · {bot.host}:{bot.port} · {bot.username}
+                    {bot.owner?.email || '—'} · {bot.host}:{bot.port} · {bot.edition} · {bot.username}
                   </p>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">

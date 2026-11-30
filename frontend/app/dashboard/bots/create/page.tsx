@@ -5,11 +5,11 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Bot, Info, Plus, Save, Server } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { MINECRAFT_VERSIONS } from '@/lib/minecraftVersions';
+import { versionsForEdition } from '@/lib/minecraftVersions';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import { t } from '@/components/landing/copy';
-import type { AuthMode, Bot as BotType, DashboardStats, MinecraftServer } from '@/lib/types';
+import type { AuthMode, Bot as BotType, DashboardStats, MinecraftEdition, MinecraftServer } from '@/lib/types';
 import { Button, Card, DashboardHeader, Field, Input, Select } from '@/components/ui';
 
 export default function CreateBotPage() {
@@ -22,6 +22,7 @@ export default function CreateBotPage() {
   const [serverId, setServerId] = useState('');
   const [host, setHost] = useState('');
   const [port, setPort] = useState('25565');
+  const [edition, setEdition] = useState<MinecraftEdition>('java');
   const [minecraftVersion, setMinecraftVersion] = useState('1.21.1');
   const [authMode, setAuthMode] = useState<AuthMode>('offline');
   const [username, setUsername] = useState('');
@@ -46,12 +47,22 @@ export default function CreateBotPage() {
     void loadServers();
   }, [loadServers]);
 
+  const chooseEdition = (value: MinecraftEdition) => {
+    if (value === edition) return;
+    setEdition(value);
+    if (!serverId) {
+      setPort(value === 'bedrock' ? '19132' : '25565');
+      setMinecraftVersion(value === 'bedrock' ? '1.21.130' : '1.21.1');
+    }
+  };
+
   const chooseServer = (value: string) => {
     setServerId(value);
     const selected = servers.find((server) => server.id === value);
     if (selected) {
       setHost(selected.host);
       setPort(String(selected.port));
+      setEdition(selected.edition);
       setMinecraftVersion(selected.minecraftVersion);
     }
   };
@@ -68,6 +79,7 @@ export default function CreateBotPage() {
         serverId: serverId || null,
         host: serverId ? undefined : host,
         port: Number(port),
+        edition: serverId ? undefined : edition,
         minecraftVersion,
         authMode,
         username: username || undefined,
@@ -125,6 +137,16 @@ export default function CreateBotPage() {
               </Select>
             </Field>
 
+            <Field
+              label={t('Edisi Minecraft', language)}
+              hint={t('Bedrock masih tahap spike: koneksi, join, dan chat.', language)}
+            >
+              <Select value={edition} onChange={(event) => chooseEdition(event.target.value as MinecraftEdition)} disabled={Boolean(serverId)}>
+                <option value="java">{t('Java', language)}</option>
+                <option value="bedrock">{t('Bedrock', language)}</option>
+              </Select>
+            </Field>
+
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label={t('Host server', language)}>
                 <Input required value={host} onChange={(event) => setHost(event.target.value)} placeholder="mc.example.com" disabled={Boolean(serverId)} />
@@ -136,7 +158,7 @@ export default function CreateBotPage() {
 
             <Field label={t('Versi Minecraft', language)}>
               <Select value={minecraftVersion} onChange={(event) => setMinecraftVersion(event.target.value)} disabled={Boolean(serverId)}>
-                {MINECRAFT_VERSIONS.map((version) => <option key={version} value={version}>{version}</option>)}
+                {versionsForEdition(edition).map((version) => <option key={version} value={version}>{version}</option>)}
               </Select>
             </Field>
 
@@ -171,6 +193,7 @@ export default function CreateBotPage() {
             <dl className="mt-4 space-y-3 text-sm">
               <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Nama', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{name || '—'}</dd></div>
               <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">Server</dt><dd className="min-w-0 break-all text-right text-slate-300">{servers.find((server) => server.id === serverId)?.name || host || '—'}</dd></div>
+              <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Edisi', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{t(edition === 'bedrock' ? 'Bedrock' : 'Java', language)}</dd></div>
               <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Alamat', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{serverId ? `${host}:${port}` : host ? `${host}:${port}` : '—'}</dd></div>
               <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">{t('Versi', language)}</dt><dd className="min-w-0 break-all text-right text-slate-300">{minecraftVersion}</dd></div>
               <div className="flex items-start justify-between gap-3"><dt className="shrink-0 text-slate-500">Username</dt><dd className="min-w-0 break-all text-right text-slate-300">{username || t('otomatis', language)}</dd></div>
@@ -184,7 +207,8 @@ export default function CreateBotPage() {
               <div>
                 <p className="text-sm font-medium text-sky-200">{t('Kompatibilitas worker', language)}</p>
                 <p className="mt-2 text-xs leading-relaxed text-slate-400">
-                  {t('Panel menjalankan mc-afk-bot dalam mode offline. Bot dengan login Microsoft disimpan tetapi tidak bisa dinyalakan.', language)}
+                  {t('Panel menjalankan mc-afk-bot dalam mode offline. Bot dengan login Microsoft disimpan tetapi tidak bisa dinyalakan.', language)}{' '}
+                  {t('Engine Bedrock baru sebatas spike koneksi/join/chat; fitur AFK otomatis belum tersedia.', language)}
                 </p>
               </div>
             </div>

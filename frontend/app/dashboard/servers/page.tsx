@@ -3,14 +3,22 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Globe2, Pencil, Plus, Server, Trash2 } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
-import { MINECRAFT_VERSIONS } from '@/lib/minecraftVersions';
+import { versionsForEdition } from '@/lib/minecraftVersions';
 import { useLanguage } from '@/components/LanguageProvider';
 import { t } from '@/components/landing/copy';
-import type { MinecraftServer } from '@/lib/types';
+import type { MinecraftEdition, MinecraftServer } from '@/lib/types';
 import { formatDate } from '@/lib/utils';
 import { Button, Card, DashboardHeader, EmptyState, Field, Input, Modal, PageLoader, Select } from '@/components/ui';
 
-const emptyForm = { name: '', host: '', port: '25565', minecraftVersion: '1.21.1' };
+const emptyForm = { name: '', host: '', port: '25565', edition: 'java' as MinecraftEdition, minecraftVersion: '1.21.1' };
+
+function editionPort(edition: MinecraftEdition): string {
+  return edition === 'bedrock' ? '19132' : '25565';
+}
+
+function editionVersion(edition: MinecraftEdition): string {
+  return edition === 'bedrock' ? '1.21.130' : '1.21.1';
+}
 
 export default function ServersPage() {
   const { language } = useLanguage();
@@ -50,6 +58,7 @@ export default function ServersPage() {
       name: server.name,
       host: server.host,
       port: String(server.port),
+      edition: server.edition,
       minecraftVersion: server.minecraftVersion
     });
     setError('');
@@ -65,6 +74,7 @@ export default function ServersPage() {
         name: form.name,
         host: form.host,
         port: Number(form.port),
+        edition: form.edition,
         minecraftVersion: form.minecraftVersion
       };
       if (editing) {
@@ -127,7 +137,7 @@ export default function ServersPage() {
                   </span>
                   <div className="min-w-0">
                     <p className="truncate font-semibold text-white">{server.name}</p>
-                    <p className="truncate text-xs text-slate-500">{server.minecraftVersion}</p>
+                    <p className="truncate text-xs text-slate-500">{t(server.edition === 'bedrock' ? 'Bedrock' : 'Java', language)} · {server.minecraftVersion}</p>
                   </div>
                 </div>
                 <Globe2 className="h-4 w-4 shrink-0 text-slate-600" />
@@ -151,6 +161,18 @@ export default function ServersPage() {
           <Field label={t('Nama server', language)}>
             <Input required minLength={2} maxLength={50} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder="Survival Server" />
           </Field>
+          <Field label={t('Edisi Minecraft', language)}>
+            <Select
+              value={form.edition}
+              onChange={(event) => {
+                const next = event.target.value as MinecraftEdition;
+                setForm({ ...form, edition: next, port: editionPort(next), minecraftVersion: editionVersion(next) });
+              }}
+            >
+              <option value="java">{t('Java', language)}</option>
+              <option value="bedrock">{t('Bedrock', language)}</option>
+            </Select>
+          </Field>
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label={t('Host', language)}>
               <Input required value={form.host} onChange={(event) => setForm({ ...form, host: event.target.value })} placeholder="mc.example.com" />
@@ -161,7 +183,7 @@ export default function ServersPage() {
           </div>
           <Field label={t('Versi Minecraft', language)}>
             <Select value={form.minecraftVersion} onChange={(event) => setForm({ ...form, minecraftVersion: event.target.value })}>
-              {MINECRAFT_VERSIONS.map((version) => <option key={version} value={version}>{version}</option>)}
+              {versionsForEdition(form.edition).map((version) => <option key={version} value={version}>{version}</option>)}
             </Select>
           </Field>
           <div className="flex justify-end gap-2 pt-2">

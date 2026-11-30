@@ -1,6 +1,7 @@
 {
   "server": { "host": "valoriasmp.id", "port": 25565 },
   "account": { "username": "AzkaSaadi" },
+  "edition": "java",
   "version": null,
   "join": { "spawnTimeoutMs": 90000, "autoJoin": true, "autoReconnect": true },
   "startup": { "stopAll": true },

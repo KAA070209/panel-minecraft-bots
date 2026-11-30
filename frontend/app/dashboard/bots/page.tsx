@@ -171,6 +171,10 @@ export default function BotsPage() {
                   <dd className="mt-1 font-medium text-slate-300">{bot.minecraftVersion}</dd>
                 </div>
                 <div>
+                  <dt className="text-slate-500">{t('Edisi', language)}</dt>
+                  <dd className="mt-1 font-medium text-slate-300">{t(bot.edition === 'bedrock' ? 'Bedrock' : 'Java', language)}</dd>
+                </div>
+                <div>
                   <dt className="text-slate-500">Uptime</dt>
                   <dd className="mt-1 inline-flex items-center gap-1.5 font-medium tabular-nums text-slate-300"><Clock3 className="h-3 w-3 text-slate-500" /> {formatDuration(liveUptime)}</dd>
                 </div>

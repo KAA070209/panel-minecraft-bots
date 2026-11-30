@@ -2,6 +2,22 @@ import { z } from 'zod';
 import { isValidIpOrCidr } from './ip';
 import { PLAN_IDS } from './plans';
 
+/** Versi Bedrock yang dikenal oleh library protokol (bedrock-protocol). */
+export const BEDROCK_VERSIONS = [
+  '1.21.130',
+  '1.21.124',
+  '1.21.120',
+  '1.21.111',
+  '1.21.100',
+  '1.21.90',
+  '1.21.80',
+  '1.21.60',
+  '1.21.42',
+  '1.21.2',
+  '1.21.0',
+  '1.20.80'
+] as const;
+
 export const MINECRAFT_VERSIONS = [
   '1.21.4',
   '1.21.1',
@@ -27,6 +43,8 @@ const host = z
 const port = z.coerce.number().int().min(1, 'Port minimal 1').max(65535, 'Port maksimal 65535');
 
 const version = z.string().trim().min(1, 'Versi Minecraft wajib diisi').max(32);
+
+const edition = z.enum(['java', 'bedrock']).default('java');
 
 export const registerSchema = z
   .object({
@@ -143,6 +161,7 @@ export const serverSchema = z.object({
   name: z.string().trim().min(2, 'Nama server minimal 2 karakter').max(50),
   host,
   port: port.default(25565),
+  edition,
   minecraftVersion: version.default('1.21.1')
 });
 
@@ -151,6 +170,7 @@ export const botSchema = z.object({
   serverId: z.string().trim().min(1).nullable().optional(),
   host: host.optional(),
   port: port.optional().default(25565),
+  edition,
   minecraftVersion: version.default('1.21.1'),
   authMode: z.enum(['offline', 'microsoft']).default('offline'),
   username: z

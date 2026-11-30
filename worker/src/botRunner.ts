@@ -25,6 +25,7 @@ interface BotConfig {
   name: string;
   host: string;
   port: number;
+  edition?: 'java' | 'bedrock';
   minecraftVersion?: string | null;
   authMode: 'offline' | 'microsoft';
   username: string;
@@ -215,6 +216,7 @@ export async function startBot(cfg: BotConfig) {
   const botConfig = {
     server: { host: cfg.host, port: cfg.port },
     account: { username: cfg.username },
+    edition: cfg.edition === 'bedrock' ? 'bedrock' : 'java',
     version: cfg.minecraftVersion || null,
     proxy: cfg.proxy?.enabled
       ? {
@@ -245,7 +247,11 @@ export async function startBot(cfg: BotConfig) {
   };
   fs.writeFileSync(configPath, JSON.stringify(botConfig, null, 2), { encoding: 'utf8', mode: 0o600 });
 
-  const entry = path.resolve(config.botWorkerDir, config.botWorkerEntry);
+  const isBedrock = cfg.edition === 'bedrock';
+  const entry = path.resolve(
+    config.botWorkerDir,
+    isBedrock ? config.botWorkerBedrockEntry : config.botWorkerEntry
+  );
   if (!fs.existsSync(entry)) {
     throw new Error(`Worker mc-afk-bot tidak ditemukan: ${entry}`);
   }
@@ -257,6 +263,7 @@ export async function startBot(cfg: BotConfig) {
       MC_CONFIG: configPath,
       MC_NO_ENV_FILE: '1',
       MC_MODE: 'single',
+      MC_EDITION: isBedrock ? 'bedrock' : 'java',
       MC_API: '1',
       MC_API_HOST: '127.0.0.1',
       MC_API_PORT: String(controlPort),

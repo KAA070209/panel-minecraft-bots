@@ -21,7 +21,7 @@ import { controlBot } from '@/lib/botActions';
 import { useLanguage } from '@/components/LanguageProvider';
 import { t } from '@/components/landing/copy';
 import { useNow } from '@/lib/useNow';
-import type { AuthMode, Bot, BotStatus, MinecraftServer } from '@/lib/types';
+import type { AuthMode, Bot, BotStatus, MinecraftEdition, MinecraftServer } from '@/lib/types';
 import { formatDate, formatDuration } from '@/lib/utils';
 import {
   Button,
@@ -104,6 +104,7 @@ export default function BotDetailPage() {
     try {
       const body = {
         name: bot.name,
+        edition: bot.serverId ? undefined : bot.edition,
         authMode: bot.authMode,
         username: bot.username,
         host: bot.serverId ? undefined : bot.host,
@@ -161,7 +162,7 @@ export default function BotDetailPage() {
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
         {[
           { label: 'Username', value: bot.username },
-          { label: t('Versi Minecraft', language), value: bot.minecraftVersion },
+          { label: t('Edisi / Versi', language), value: `${t(bot.edition === 'bedrock' ? 'Bedrock' : 'Java', language)} · ${bot.minecraftVersion}` },
           { label: t('Total uptime', language), value: formatDuration(liveUptime) },
           { label: t('PID proses', language), value: bot.pid ? String(bot.pid) : '—' }
         ].map((item) => (
@@ -212,6 +213,16 @@ export default function BotDetailPage() {
               </Field>
               <Field label="Username">
                 <Input value={bot.username} onChange={(event) => setBot({ ...bot, username: event.target.value })} />
+              </Field>
+              <Field label={t('Edisi Minecraft', language)}>
+                <Select
+                  value={bot.edition}
+                  disabled={Boolean(bot.serverId)}
+                  onChange={(event) => setBot({ ...bot, edition: event.target.value as MinecraftEdition })}
+                >
+                  <option value="java">{t('Java', language)}</option>
+                  <option value="bedrock">{t('Bedrock', language)}</option>
+                </Select>
               </Field>
             </div>
             {bot.serverId ? (

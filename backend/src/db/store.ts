@@ -18,6 +18,7 @@ import type {
   EmailVerificationOtpRecord,
   LoginApprovalRecord,
   LoginApprovalStatus,
+  MinecraftEdition,
   OrderRecord,
   OrderStatus,
   PendingRegistrationRecord,
@@ -31,6 +32,10 @@ import type {
 } from '../types';
 
 type Row = Record<string, unknown>;
+
+function normalizeEdition(value: unknown): MinecraftEdition {
+  return String(value ?? '').toLowerCase() === 'bedrock' ? 'bedrock' : 'java';
+}
 
 let sqlite: DatabaseSync | null = null;
 let pool: Pool | null = null;
@@ -184,6 +189,7 @@ function mapServer(row: Row): ServerRecord {
     name: str(row.name),
     host: str(row.host),
     port: num(row.port, 25565),
+    edition: normalizeEdition(row.edition),
     minecraftVersion: str(row.minecraft_version, '1.21.1'),
     createdAt: str(row.created_at),
     updatedAt: str(row.updated_at)
@@ -237,6 +243,7 @@ function mapBot(row: Row): BotRecord {
     containerId: row.container_id ? str(row.container_id) : null,
     host: str(row.host),
     port: num(row.port, 25565),
+    edition: normalizeEdition(row.edition),
     minecraftVersion: str(row.minecraft_version, '1.21.1'),
     authMode: (str(row.auth_mode, 'offline') as AuthMode) === 'microsoft' ? 'microsoft' : 'offline',
     username: str(row.username),
@@ -699,6 +706,31 @@ async function migrateWorkers(): Promise<void> {
   sqlite.exec(botWorkerIdx);
 }
 
+/** Database lama belum punya kolom edition; defaultnya java supaya bot lama tetap jalan. */
+async function migrateEdition(): Promise<void> {
+  const tables = ['servers', 'bots'];
+  if (pool) {
+    for (const table of tables) {
+      const cols = await pool.query(
+        'SELECT column_name FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = $1',
+        [table]
+      );
+      const names = new Set(cols.rows.map((row) => String((row as Row).column_name)));
+      if (!names.has('edition')) {
+        await pool.query(`ALTER TABLE ${table} ADD COLUMN edition TEXT NOT NULL DEFAULT 'java'`);
+      }
+    }
+    return;
+  }
+  if (!sqlite) return;
+  for (const table of tables) {
+    const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>;
+    if (!cols.some((column) => column.name === 'edition')) {
+      sqlite.exec(`ALTER TABLE ${table} ADD COLUMN edition TEXT NOT NULL DEFAULT 'java'`);
+    }
+  }
+}
+
 async function migrateUserWorkers(): Promise<void> {
   const users = await query('SELECT id, name, bot_limit FROM users');
   for (const user of users) {
@@ -770,6 +802,7 @@ export const store = {
     await migrateOrders();
     await migrateDuitkuPaymentFields();
     await migrateWorkers();
+    await migrateEdition();
     await migrateUserWorkers();
     await migrateProxyPool();
   },
@@ -1129,9 +1162,9 @@ export const store = {
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     await exec(
-      `INSERT INTO servers (id, user_id, name, host, port, minecraft_version, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-      [id, input.userId, input.name, input.host, input.port, input.minecraftVersion, now, now]
+      `INSERT INTO servers (id, user_id, name, host, port, edition, minecraft_version, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [id, input.userId, input.name, input.host, input.port, normalizeEdition(input.edition), input.minecraftVersion, now, now]
     );
     return (await this.getServer(input.userId, id))!;
   },
@@ -1139,7 +1172,7 @@ export const store = {
   async updateServer(userId: string, id: string, patch: Record<string, unknown>): Promise<ServerRecord | null> {
     const current = await this.getServer(userId, id);
     if (!current) return null;
-    await buildUpdate('servers', id, patch, ['name', 'host', 'port', 'minecraft_version']);
+    await buildUpdate('servers', id, patch, ['name', 'host', 'port', 'edition', 'minecraft_version']);
     return this.getServer(userId, id);
   },
 
@@ -1183,10 +1216,10 @@ export const store = {
     const now = new Date().toISOString();
     await exec(
       `INSERT INTO bots (
-         id, user_id, name, server_id, worker_id, container_id, host, port, minecraft_version, auth_mode, username,
+         id, user_id, name, server_id, worker_id, container_id, host, port, edition, minecraft_version, auth_mode, username,
          password_cipher, status, status_detail, pid, control_port, control_token, started_at,
          total_uptime_ms, created_at, updated_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         id,
         input.userId,
@@ -1196,6 +1229,7 @@ export const store = {
         input.containerId,
         input.host,
         input.port,
+        normalizeEdition(input.edition),
         input.minecraftVersion,
         input.authMode,
         input.username,
@@ -1222,6 +1256,7 @@ export const store = {
       'container_id',
       'host',
       'port',
+      'edition',
       'minecraft_version',
       'auth_mode',
       'username',

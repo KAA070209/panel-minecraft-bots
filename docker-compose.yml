@@ -107,6 +107,7 @@ services:
       WORKER_HEARTBEAT_MS: ${WORKER_HEARTBEAT_MS:-10000}
       BOT_WORKER_DIR: /app/mc-afk-bot
       BOT_WORKER_ENTRY: ./index.js
+      BOT_WORKER_BEDROCK_ENTRY: ./bedrock.js
       WORKER_RUNTIME_DIR: /app/worker/runtime
     volumes:
       - worker-runtime:/app/worker/runtime

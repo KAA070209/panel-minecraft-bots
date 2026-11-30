@@ -170,7 +170,8 @@ Salin `.env.example` menjadi `.env` lalu sesuaikan.
 | `DATABASE_URL` | `file:./data/minebotpanel.db` | `file:` untuk SQLite, `postgres://...` untuk PostgreSQL |
 | `BOT_ENCRYPTION_KEY` | `JWT_SECRET` | Kunci enkripsi password bot |
 | `BOT_WORKER_DIR` | `./mc-afk-bot` | Direktori worker relatif terhadap root proyek |
-| `BOT_WORKER_ENTRY` | `./index.js` | Entry point worker |
+| `BOT_WORKER_ENTRY` | `./index.js` | Entry point worker Java (dipakai worker) |
+| `BOT_WORKER_BEDROCK_ENTRY` | `./bedrock.js` | Entry point spike Bedrock (dipakai worker) |
 | `BOT_CONTROL_PORT_START` | `8790` | Port awal API kontrol tiap bot |
 | `BOT_RUNTIME_DIR` | `./backend/runtime` | Tempat konfigurasi bot yang dihasilkan |
 | `RESTORE_BOTS_ON_BOOT` | `true` | Nyalakan ulang bot yang sebelumnya aktif saat backend start |
@@ -396,6 +397,7 @@ Batas resource container diatur di `docker-compose.yml` (`cpus` dan `mem_limit` 
 ## Catatan kompatibilitas
 
 - `mc-afk-bot` hanya mendukung login Minecraft **offline**. Panel menyimpan bot dengan mode `microsoft`, tetapi `start` akan ditolak dengan kode `MICROSOFT_UNSUPPORTED`.
+- Bot bisa dibuat dengan edisi `java` (default) atau `bedrock`. Engine Java memakai `mineflayer`; engine Bedrock (`mc-afk-bot/bedrock.js`) masih **spike**: koneksi offline, join, chat masuk/keluar, reconnect, dan status ke panel. Fitur AFK/farm/combat belum tersedia untuk Bedrock. Dependency `bedrock-protocol` dipasang sebagai optional dependency dan server online-mode/Realm belum didukung.
 - Database produksi memakai PostgreSQL. Adapter runtime juga mendukung SQLite melalui `node:sqlite` agar development lokal tidak memerlukan server database.
 - Skema Prisma tersedia di `backend/prisma/schema.prisma` sebagai referensi deployment; runtime memakai `backend/db/schema.sql` agar adapter yang sama bisa dipakai untuk kedua database.
 - File konfigurasi worker dibuat per bot dan tidak memakai `mc-afk-bot/config.json` yang sudah berisi kredensial lama.

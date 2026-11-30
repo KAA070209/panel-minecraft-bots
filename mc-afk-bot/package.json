@@ -12,8 +12,9 @@
     "single": "node index.js",
     "multi": "node multi.js",
     "ping": "node libping.js",
-    "test": "node test/units.test.js && node test/features.test.js && node test/archery.test.js && node test/fishing.test.js && node test/mining.test.js && node test/foraging.test.js && node test/control-api.test.js && node test/run-integration.js",
+    "test": "node test/units.test.js && node test/bedrock.test.js && node test/features.test.js && node test/archery.test.js && node test/fishing.test.js && node test/mining.test.js && node test/foraging.test.js && node test/control-api.test.js && node test/run-integration.js",
     "test:units": "node test/units.test.js",
+    "test:bedrock": "node test/bedrock.test.js",
     "test:features": "node test/features.test.js",
     "test:archery": "node test/archery.test.js",
     "test:fishing": "node test/fishing.test.js",
@@ -37,5 +38,8 @@
   "dependencies": {
     "mineflayer": "^4.23.0",
     "socks": "^2.8.4"
+  },
+  "optionalDependencies": {
+    "bedrock-protocol": "3.59.0"
   }
 }

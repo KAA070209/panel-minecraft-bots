@@ -8,6 +8,7 @@ export type BotStatus =
   | 'RESTARTING'
   | 'ERROR';
 export type AuthMode = 'offline' | 'microsoft';
+export type MinecraftEdition = 'java' | 'bedrock';
 
 export interface User {
   id: string;
@@ -37,6 +38,7 @@ export interface MinecraftServer {
   name: string;
   host: string;
   port: number;
+  edition: MinecraftEdition;
   minecraftVersion: string;
   createdAt: string;
   updatedAt: string;
@@ -63,6 +65,7 @@ export interface Bot {
   serverName?: string | null;
   host: string;
   port: number;
+  edition: MinecraftEdition;
   minecraftVersion: string;
   authMode: AuthMode;
   username: string;

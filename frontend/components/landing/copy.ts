@@ -418,6 +418,15 @@ const translations: Record<string, string> = {
   'Anda akan kehilangan semua bot, server tersimpan, dan riwayat log. Pastikan Anda benar-benar ingin melanjutkan.': 'You will lose all bots, saved servers, and log history. Make sure you really want to continue.',
   'Ya, hapus akun': 'Yes, delete account',
 
+  // Edition
+  'Edisi': 'Edition',
+  'Edisi Minecraft': 'Minecraft edition',
+  'Edisi / Versi': 'Edition / Version',
+  'Java': 'Java',
+  'Bedrock': 'Bedrock',
+  'Bedrock masih tahap spike: koneksi, join, dan chat.': 'Bedrock is still a spike: connection, join, and chat.',
+  'Engine Bedrock baru sebatas spike koneksi/join/chat; fitur AFK otomatis belum tersedia.': 'The Bedrock engine is only a connection/join/chat spike; automatic AFK features are not available yet.',
+
   // Create bot
   'Buat Bot Baru': 'Create New Bot',
   'Isi detail bot Minecraft yang ingin Anda jalankan.': 'Fill in the details of the Minecraft bot you want to run.',

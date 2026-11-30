@@ -51,6 +51,7 @@ app.post('/internal/bots/start', async (req, res) => {
       name: String(body.name || body.botId),
       host: String(body.host),
       port: Number(body.port),
+      edition: body.edition === 'bedrock' ? 'bedrock' as const : 'java' as const,
       minecraftVersion: body.minecraftVersion ?? null,
       authMode: body.authMode === 'microsoft' ? 'microsoft' : 'offline',
       username: String(body.username),
@@ -87,6 +88,7 @@ app.post('/internal/bots/:id/restart', async (req, res) => {
     const updates = {
       ...(body.host ? { host: String(body.host) } : {}),
       ...(body.port ? { port: Number(body.port) } : {}),
+      ...(body.edition !== undefined ? { edition: body.edition === 'bedrock' ? 'bedrock' as const : 'java' as const } : {}),
       ...(body.minecraftVersion !== undefined ? { minecraftVersion: body.minecraftVersion ?? null } : {}),
       ...(body.authMode ? { authMode: body.authMode === 'microsoft' ? 'microsoft' as const : 'offline' as const } : {}),
       ...(body.username ? { username: String(body.username) } : {}),

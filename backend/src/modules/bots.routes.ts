@@ -45,6 +45,7 @@ export function createBotRoutes(manager: BotManager): Router {
 
       let host = input.host;
       let port = input.port;
+      let edition = input.edition;
       let minecraftVersion = input.minecraftVersion;
       let serverId: string | null = input.serverId || null;
       if (serverId) {
@@ -52,6 +53,7 @@ export function createBotRoutes(manager: BotManager): Router {
         if (!server) throw notFound('Server tersimpan tidak ditemukan');
         host = server.host;
         port = server.port;
+        edition = server.edition;
         minecraftVersion = server.minecraftVersion;
       }
       if (!host) throw badRequest('Host server wajib diisi', 'HOST_REQUIRED');
@@ -64,6 +66,7 @@ export function createBotRoutes(manager: BotManager): Router {
         containerId: null,
         host,
         port,
+        edition,
         minecraftVersion,
         authMode: input.authMode,
         username: input.username || sanitizeUsername(input.name),
@@ -108,6 +111,7 @@ export function createBotRoutes(manager: BotManager): Router {
           patch.server_id = server.id;
           patch.host = server.host;
           patch.port = server.port;
+          patch.edition = server.edition;
           patch.minecraft_version = server.minecraftVersion;
         } else {
           patch.server_id = null;
@@ -115,6 +119,7 @@ export function createBotRoutes(manager: BotManager): Router {
       }
       if (input.host !== undefined && !patch.host) patch.host = input.host;
       if (input.port !== undefined && !patch.port) patch.port = input.port;
+      if (input.edition !== undefined && !patch.edition) patch.edition = input.edition;
       if (input.minecraftVersion !== undefined && !patch.minecraft_version) {
         patch.minecraft_version = input.minecraftVersion;
       }

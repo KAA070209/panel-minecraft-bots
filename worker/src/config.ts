@@ -31,6 +31,7 @@ export const config = {
   heartbeatMs: int(process.env.WORKER_HEARTBEAT_MS, 10000),
   botWorkerDir: path.resolve(process.env.BOT_WORKER_DIR || path.resolve(__dirname, '../../mc-afk-bot')),
   botWorkerEntry: process.env.BOT_WORKER_ENTRY || './index.js',
+  botWorkerBedrockEntry: process.env.BOT_WORKER_BEDROCK_ENTRY || './bedrock.js',
   runtimeDir: path.resolve(process.env.WORKER_RUNTIME_DIR || path.resolve(__dirname, '../runtime')),
   dockerEnabled: bool(process.env.WORKER_DOCKER, false),
   dockerImage: process.env.WORKER_DOCKER_IMAGE || 'minebotpanel-bot:latest'
