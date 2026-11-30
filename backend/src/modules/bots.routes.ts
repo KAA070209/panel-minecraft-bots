@@ -6,7 +6,7 @@ import { encryptSecret } from '../lib/crypto';
 import { asyncHandler, badRequest, conflict, notFound } from '../lib/errors';
 import { parseBody } from '../lib/http';
 import { botView, publicServer } from '../lib/views';
-import { botSchema, commandSchema } from '../lib/validation';
+import { botSchema, botSchemaPartial, commandSchema } from '../lib/validation';
 import type { AuthedRequest } from '../types';
 
 function toInt(value: unknown, fallback: number): number {
@@ -98,7 +98,7 @@ export function createBotRoutes(manager: BotManager): Router {
     asyncHandler(async (req: AuthedRequest, res) => {
       const existing = await store.getBot(req.params.id, req.user!.id);
       if (!existing) throw notFound('Bot tidak ditemukan');
-      const input = parseBody(botSchema.partial(), req.body);
+      const input = parseBody(botSchemaPartial, req.body);
       const patch: Record<string, unknown> = {};
       if (input.name !== undefined) patch.name = input.name;
       if (input.authMode !== undefined) patch.auth_mode = input.authMode;

@@ -40,12 +40,22 @@ export default function BotsPage() {
   const [busyId, setBusyId] = useState<string | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Bot | null>(null);
   const [fetchedAt, setFetchedAt] = useState(() => Date.now());
-  const now = useNow(1000);
+  const now = useNow(5000);
 
   const load = useCallback(async (silent = false) => {
     try {
       const data = await apiFetch<{ bots: Bot[] }>('/api/bots');
-      setBots(data.bots);
+      setBots((prev) => {
+        // Avoid re-render if nothing meaningful changed
+        if (prev.length === data.bots.length) {
+          const same = prev.every((p, i) => {
+            const n = data.bots[i];
+            return p.id === n.id && p.status === n.status && p.uptimeMs === n.uptimeMs && p.startedAt === n.startedAt && p.statusDetail?.error === n.statusDetail?.error;
+          });
+          if (same) return prev;
+        }
+        return data.bots;
+      });
       setFetchedAt(Date.now());
       setLoaded(true);
       if (!silent) setError('');
@@ -59,7 +69,7 @@ export default function BotsPage() {
   }, [load]);
 
   useEffect(() => {
-    const id = window.setInterval(() => void load(true), 15000);
+    const id = window.setInterval(() => void load(true), 30000);
     return () => window.clearInterval(id);
   }, [load]);
 

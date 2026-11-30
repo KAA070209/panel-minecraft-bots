@@ -165,7 +165,7 @@ export const serverSchema = z.object({
   minecraftVersion: version.default('1.21.1')
 });
 
-export const botSchema = z.object({
+export const botSchemaBase = z.object({
   name: z.string().trim().min(2, 'Nama bot minimal 2 karakter').max(40),
   serverId: z.string().trim().min(1).nullable().optional(),
   host: host.optional(),
@@ -179,8 +179,27 @@ export const botSchema = z.object({
     .regex(/^[A-Za-z0-9_]{3,16}$/, 'Username 3-16 karakter: huruf, angka, underscore')
     .optional(),
   password: z.string().max(64).optional().default('')
-}).refine(
+});
+
+export const botSchema = botSchemaBase.refine(
   (data) => data.edition === 'bedrock' || data.authMode === 'microsoft' || (data.password && data.password.length > 0),
+  { message: 'Password wajib diisi untuk mode offline (Java).', path: ['password'] }
+);
+
+export const botSchemaPartial = botSchemaBase.partial().refine(
+  (data) => {
+    // For partial updates, only enforce if edition/authMode are being set to a state that requires password
+    // and password is being set (or we don't know final state). Be permissive on partial updates.
+    const edition = data.edition;
+    const authMode = data.authMode;
+    if (edition === 'bedrock') return true;
+    if (authMode === 'microsoft') return true;
+    if (edition === 'java' && authMode === 'offline') {
+      return typeof data.password === 'string' && data.password.length > 0;
+    }
+    // If not fully specified, allow (will be validated on start or with full data)
+    return true;
+  },
   { message: 'Password wajib diisi untuk mode offline (Java).', path: ['password'] }
 );
 
