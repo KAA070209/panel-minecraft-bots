@@ -91,7 +91,7 @@ function loadConfig(env = process.env, file = env.MC_ENV_FILE || DEFAULT_ENV_FIL
     color: Number(get(['DISCORD_COLOR'], '0x2ecc71')) || 0x2ecc71,
     colorError: Number(get(['DISCORD_COLOR_ERROR'], '0xe74c3c')) || 0xe74c3c,
     maxLength: Number(get(['DISCORD_MAX_LENGTH'], '1800')) || 1800,
-    whatsappUrl: get(['DISCORD_WHATSAPP_URL', 'WHATSAPP_URL'], null)
+    whatsappUrl: get(['DISCORD_WHATSAPP_URL', 'WHATSAPP_URL'], 'https://wa.me/6281285554702')
   };
 }
 

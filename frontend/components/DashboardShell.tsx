@@ -141,7 +141,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
       </nav>
 
       <a
-        href={process.env.NEXT_PUBLIC_WHATSAPP_URL || 'https://wa.me/'}
+        href={process.env.NEXT_PUBLIC_WHATSAPP_URL || 'https://wa.me/6281285554702'}
         target="_blank"
         rel="noopener noreferrer"
         className="mx-3 mb-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-200 transition hover:bg-emerald-500/20"
