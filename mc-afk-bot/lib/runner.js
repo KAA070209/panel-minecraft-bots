@@ -135,13 +135,19 @@ function createRunner({ config, logger, onStateChange }) {
           return;
         }
 
+        const proxyType = proxy.type === 'socks4' ? 4 : 5;
+        const username = proxy.username != null ? String(proxy.username) : '';
+        const password = proxy.password != null ? String(proxy.password) : '';
+        const proxyAuth = username
+          ? { userId: username, ...(proxyType === 5 ? { password } : {}) }
+          : {};
+
         SocksClient.createConnection({
           proxy: {
             host: proxy.host,
             port: Number(proxy.port),
-            type: proxy.type === 'socks4' ? 4 : 5,
-            ...(proxy.username ? { userId: String(proxy.username) } : {}),
-            ...(proxy.password ? { password: String(proxy.password) } : {})
+            type: proxyType,
+            ...proxyAuth
           },
           command: 'connect',
           destination: { host: server.host, port: Number(server.port) }
