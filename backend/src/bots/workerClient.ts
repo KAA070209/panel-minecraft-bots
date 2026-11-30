@@ -22,17 +22,26 @@ function workerBaseUrl(worker: WorkerRecord): string {
 async function workerFetch(worker: WorkerRecord, path: string, init?: RequestInit): Promise<WorkerApiResponse> {
   const url = `${workerBaseUrl(worker)}${path}`;
   const secret = worker.secretHash || env.workerSecret;
-  const response = await fetch(url, {
-    ...init,
-    headers: {
-      Authorization: `Bearer ${secret}`,
-      'Content-Type': 'application/json',
-      'x-worker-id': worker.id,
-      'x-worker-secret': secret,
-      ...(init?.headers || {})
-    },
-    signal: init?.signal ?? AbortSignal.timeout(10000)
-  });
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      ...init,
+      headers: {
+        Authorization: `Bearer ${secret}`,
+        'Content-Type': 'application/json',
+        'x-worker-id': worker.id,
+        'x-worker-secret': secret,
+        ...(init?.headers || {})
+      },
+      signal: init?.signal ?? AbortSignal.timeout(15000)
+    });
+  } catch (error) {
+    const err = error as Error;
+    if (err.name === 'TimeoutError' || err.name === 'AbortError') {
+      throw new Error(`Worker ${worker.id} timeout merespons ${path}`);
+    }
+    throw new Error(`Worker ${worker.id} tidak dapat dihubungi: ${err.message}`);
+  }
   const data = (await response.json().catch(() => ({}))) as WorkerApiResponse;
   if (!response.ok) {
     if (response.status === 401) {

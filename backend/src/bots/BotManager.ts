@@ -262,7 +262,17 @@ export class BotManager {
     if (!['STARTING', 'ONLINE', 'RESTARTING', 'RECOVERING', 'DISCONNECTED'].includes(bot.status)) {
       throw badRequest('Bot tidak sedang berjalan', 'BOT_NOT_RUNNING');
     }
-    const result = await workerCommand(worker, botId, line);
+    let result;
+    try {
+      result = await workerCommand(worker, botId, line);
+    } catch (error) {
+      const message = (error as Error).message || '';
+      if (/bot tidak sedang berjalan/i.test(message)) {
+        await this.finalizeStop(bot, 'worker melaporkan bot tidak berjalan');
+        throw badRequest('Bot tidak sedang berjalan', 'BOT_NOT_RUNNING');
+      }
+      throw error;
+    }
     await this.addLog(botId, 'INFO', `perintah: ${line}`);
     this.emit(bot.userId, 'bot:command', { botId, line, result });
     return result;
