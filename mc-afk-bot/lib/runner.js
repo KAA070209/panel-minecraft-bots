@@ -3,6 +3,7 @@
 const mineflayer = require('mineflayer');
 
 const { Backoff } = require('./backoff');
+const { isProtocolDesyncError, isUnsupportedFutureVersion } = require('./protocolErrors');
 const { attachBehaviors, getHealth } = require('./behaviors');
 const { attachCombat } = require('./combat');
 const { attachArchery } = require('./archery');
@@ -114,6 +115,13 @@ function createRunner({ config, logger, onStateChange }) {
       version: version || false,
       hideErrors: true
     };
+
+    if (!options.version) {
+      logger.warn('versi Minecraft tidak di-set; bot menebak dari server. Untuk server ViaVersion, set versi eksplisit (misalnya 1.21.4).');
+    } else if (isUnsupportedFutureVersion(options.version)) {
+      logger.warn(`versi ${options.version} belum didukung library ini, diturunkan ke 26.1`);
+      options.version = '26.1';
+    }
 
     if (proxy && proxy.enabled && proxy.host && proxy.port) {
       options.connect = (client) => {
@@ -320,10 +328,12 @@ function createRunner({ config, logger, onStateChange }) {
     if (state.connecting || state.bot) return;
 
     state.connecting = true;
+    state.lastError = null;
     notify('connecting');
     logger.info(`menghubungkan ke ${config.server.host}:${config.server.port} sebagai "${label}" ...`);
 
     let bot;
+    let desyncHandled = false;
     try {
       bot = mineflayer.createBot(buildOptions());
     } catch (err) {
@@ -443,9 +453,25 @@ function createRunner({ config, logger, onStateChange }) {
     bot.on('error', (err) => {
       if (state.stopping) return;
       const now = Date.now();
-      if (state.lastError && state.lastError.message === err.message && now - state.lastError.at < 2000) return;
-      state.lastError = { message: err.message, at: now };
-      logger.error(`error koneksi: ${err.message}`);
+      const desync = isProtocolDesyncError(err);
+      const duplicate = state.lastError && state.lastError.message === err.message && now - state.lastError.at < 2000;
+      if (!duplicate) {
+        state.lastError = { message: err.message, at: now };
+        logger.error(`error koneksi: ${err.message}`);
+      }
+
+      // Parser sudah tidak sinkron: paket berikutnya juga akan salah dibaca dan
+      // koneksi baru putus setelah keepalive timeout. Putus sekarang supaya
+      // backoff reconnect langsung jalan.
+      if (!desync || desyncHandled || state.bot !== bot) return;
+      desyncHandled = true;
+      logger.warn('packet server gagal diparse (umumnya versi/NBT tidak cocok) - memutus koneksi untuk sambung ulang cepat');
+      logger.warn('jika berulang, coba versi 1.21.4 / 26.1 atau versi lain yang paling dekat dengan backend survival');
+      try {
+        bot.quit('protocol desync');
+      } catch (quitErr) {
+        logger.warn(`gagal menutup koneksi setelah desync: ${quitErr.message}`);
+      }
     });
 
     bot.once('end', (reason) => {

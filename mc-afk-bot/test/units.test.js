@@ -4,6 +4,7 @@ const { isFreeSpace, isSolidGround, findBestFood, foodScore } = require('../lib/
 const { Backoff } = require('../lib/backoff');
 const { loadConfig, mergeDeep } = require('../lib/config');
 const { formatDuration } = require('../lib/logger');
+const { isProtocolDesyncError, isUnsupportedFutureVersion } = require('../lib/protocolErrors');
 
 const results = [];
 function check(name, condition, detail = '') {
@@ -79,6 +80,12 @@ const jittery = new Backoff({ baseMs: 1000, maxMs: 8000, factor: 1, jitter: 0.5 
 const samples = Array.from({ length: 60 }, () => jittery.next());
 const inRange = samples.every((d) => d >= 500 && d <= 1500);
 check('backoff jitter stays within bounds', inRange, `min=${Math.min(...samples)} max=${Math.max(...samples)}`);
+
+check('detects abnormally large array parse error', isProtocolDesyncError(new Error('Read error for undefined : array size is abnormally large, not reading: 1635282746')) === true);
+check('detects play.toClient parse error', isProtocolDesyncError(new Error('Parse error for play.toClient: Invalid tag: 98 > 20')) === true);
+check('ignores ordinary disconnect errors', isProtocolDesyncError(new Error('client timed out after 30000 milliseconds')) === false);
+check('flags unsupported 26.3 version', isUnsupportedFutureVersion('26.3') === true && isUnsupportedFutureVersion('26.2.1') === true);
+check('keeps supported versions', isUnsupportedFutureVersion('26.1') === false && isUnsupportedFutureVersion('1.21.4') === false);
 
 const merged = mergeDeep({ a: { b: 1, c: 2 }, d: 3 }, { a: { c: 9 }, d: undefined });
 check('mergeDeep merges nested and skips undefined', merged.a.b === 1 && merged.a.c === 9 && merged.d === 3, JSON.stringify(merged));

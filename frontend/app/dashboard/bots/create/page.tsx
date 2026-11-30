@@ -5,13 +5,12 @@ import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { ArrowLeft, Bot, Info, Plus, Save, Server } from 'lucide-react';
 import { apiFetch } from '@/lib/api';
+import { MINECRAFT_VERSIONS } from '@/lib/minecraftVersions';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
 import { t } from '@/components/landing/copy';
 import type { AuthMode, Bot as BotType, DashboardStats, MinecraftServer } from '@/lib/types';
 import { Button, Card, DashboardHeader, Field, Input, Select } from '@/components/ui';
-
-const VERSIONS = ['1.21.4', '1.21.1', '1.21', '1.20.6', '1.20.4', '1.20.1', '1.19.4', '1.18.2', '1.16.5', '1.12.2'];
 
 export default function CreateBotPage() {
   const router = useRouter();
@@ -137,7 +136,7 @@ export default function CreateBotPage() {
 
             <Field label={t('Versi Minecraft', language)}>
               <Select value={minecraftVersion} onChange={(event) => setMinecraftVersion(event.target.value)} disabled={Boolean(serverId)}>
-                {VERSIONS.map((version) => <option key={version} value={version}>{version}</option>)}
+                {MINECRAFT_VERSIONS.map((version) => <option key={version} value={version}>{version}</option>)}
               </Select>
             </Field>
 
