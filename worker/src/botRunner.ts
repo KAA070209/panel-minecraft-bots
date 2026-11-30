@@ -201,6 +201,42 @@ async function finalizeStop(bot: RunningBot, reason: string) {
   running.delete(bot.config.botId);
 }
 
+let bedrockInstallPromise: Promise<void> | null = null;
+
+async function ensureBedrockProtocol(botWorkerDir: string): Promise<void> {
+  const marker = path.join(botWorkerDir, 'node_modules', 'bedrock-protocol', 'package.json');
+  if (fs.existsSync(marker)) return;
+  if (bedrockInstallPromise) return bedrockInstallPromise;
+
+  bedrockInstallPromise = (async () => {
+    console.log('[worker] bedrock-protocol belum terpasang, menjalankan npm install...');
+    await new Promise<void>((resolve, reject) => {
+      const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
+      const child = spawn(npmCmd, ['install', '--omit=dev', '--ignore-scripts'], {
+        cwd: botWorkerDir,
+        stdio: ['ignore', 'pipe', 'pipe'],
+        env: process.env
+      });
+      let output = '';
+      child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString('utf8'); });
+      child.stderr.on('data', (chunk: Buffer) => { output += chunk.toString('utf8'); });
+      child.on('error', reject);
+      child.on('exit', (code) => {
+        if (code === 0) resolve();
+        else reject(new Error(`npm install gagal (kode ${code})${output ? `: ${output.slice(-500)}` : ''}`));
+      });
+    });
+    if (!fs.existsSync(marker)) {
+      throw new Error('bedrock-protocol masih belum ditemukan setelah npm install');
+    }
+    console.log('[worker] bedrock-protocol berhasil dipasang.');
+  })().finally(() => {
+    bedrockInstallPromise = null;
+  });
+
+  return bedrockInstallPromise;
+}
+
 export async function startBot(cfg: BotConfig) {
   if (running.has(cfg.botId)) {
     const existing = running.get(cfg.botId)!;
@@ -215,6 +251,14 @@ export async function startBot(cfg: BotConfig) {
   const configPath = path.join(config.runtimeDir, `${cfg.botId}.json`);
   const isBedrock = cfg.edition === 'bedrock';
   const authMode = isBedrock ? 'microsoft' : cfg.authMode;
+  if (isBedrock) {
+    const bedrockPkg = path.join(config.botWorkerDir, 'node_modules', 'bedrock-protocol', 'package.json');
+    if (!fs.existsSync(bedrockPkg)) {
+      await pushLog(cfg.botId, 'INFO', 'Dependensi Bedrock belum terpasang, memasang bedrock-protocol...');
+      await ensureBedrockProtocol(config.botWorkerDir);
+      await pushLog(cfg.botId, 'INFO', 'Dependensi Bedrock berhasil dipasang.');
+    }
+  }
   const botConfig = {
     server: { host: cfg.host, port: cfg.port },
     account: { username: cfg.username },
