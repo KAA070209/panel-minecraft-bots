@@ -450,7 +450,7 @@ Perintah: `archery` (status), `archery on`, `archery off` / `archery stop`; alia
 | --- | --- | --- |
 | `enabled` | `true` | `true` = otomatis aktif **kalau ada pancingan di inventory**; tidak ada pancingan = diam |
 | `once` | `true` | **sekali lempar lalu diam** — server yang lanjut auto-fishing. `false` = bot melempar/menarik berulang sendiri |
-| `aimAtWater` | `true` | scan air di sekitar bot lalu arahkan lemparan ke permukaan air terdekat. `false` = lempar mengikuti arah bot terakhir |
+| `aimAtWater` | `true` | scan air **di depan bot** lalu sesuaikan pitch ke permukaan air; yaw tidak diubah jadi lemparan tetap lurus. `false` = lempar mengikuti arah bot terakhir tanpa scan air |
 | `waterRadius` | `12` | radius (blok) pencarian air sebelum melempar, dibatasi 1–24 |
 | `verifyWater` | `true` | setelah lempar, cek posisi bobber. Kalau tidak masuk air, tarik lalu lempar ulang ke air |
 | `waterCheckDelayMs` | `1500` | jeda setelah lempar sebelum mengecek apakah bobber masuk air |
@@ -463,10 +463,12 @@ Perintah: `archery` (status), `archery on`, `archery off` / `archery stop`; alia
 | `equipRetryMs` | `1500` | jeda minimum sebelum mencoba memegang pancingan lagi |
 
 Cara kerja (default `once: true`): bot mencari item `fishing_rod` (atau nama di `rodNames`)
-di seluruh inventory, memegangnya, lalu **melempar sekali**. Sebelum melempar bot memindai
-blok `water`/`flowing_water` dalam `waterRadius`, memilih permukaan air terdekat yang terbuka,
-lalu memutar badan ke arah tersebut (pitch mengikuti tinggi air dari mata bot). Kalau tidak ada
-air dalam radius, bot tetap melempar mengikuti arah terakhirnya — fitur tidak menggantung.
+di seluruh inventory, memegangnya, lalu **melempar sekali lurus ke depan**. Sebelum melempar bot
+memindai blok `water`/`flowing_water` dalam `waterRadius` **hanya di sektor depan (±20° dari arah
+hadap)**, memilih permukaan air terdekat yang terbuka, lalu menyesuaikan pitch mengikuti tinggi
+air dari mata bot. Yaw tidak pernah diputar saat fishing (termasuk gerakan anti-AFK), jadi
+pancingan tidak melenceng ke kiri/kanan. Kalau tidak ada air di depan, bot tetap melempar lurus
+mengikuti arah terakhirnya — fitur tidak menggantung.
 Setelah `waterCheckDelayMs`, bot mengecek bobber: kalau mendarat di darat/blok lain, pancingan
 ditarik dan **dilempar ulang ke air** sampai mentok di `maxWaterRetries`. Kalau bobber sudah di
 air (atau posisinya belum terbaca), bot berhenti dan server yang melanjutkan auto-fishing.
@@ -895,7 +897,7 @@ lib/archery.js      auto-panah: cari bow + panah, pegang bow, tarik, bidik, lepa
 lib/shop.js         beli shop otomatis + buang inventory saat penuh
 lib/inventory.js    baca + format isi inventory (filter, ringkasan slot, item tangan)
 lib/farm.js         panen lahan + ambil drop + tanam ulang
-lib/fishing.js      auto-mancing: cari pancingan, bidik air terdekat, lempar, deteksi gigitan, tarik
+lib/fishing.js      auto-mancing: cari pancingan, bidik air di depan (yaw tetap), lempar, deteksi gigitan, tarik
 lib/backoff.js      exponential backoff + jitter
 lib/console.js      perintah console interaktif
 lib/logger.js       log bertimestamp ke terminal + file

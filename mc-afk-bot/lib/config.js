@@ -137,8 +137,9 @@ const DEFAULTS = {
     // sekali lempar lalu diam (server yang lanjut auto-fishing). false = loop
     // lempar/reel sendiri seperti sebelumnya.
     once: true,
-    // Cari permukaan air terdekat dan arahkan lemparan ke sana. false = pakai
-    // arah bot terakhir tanpa scan air.
+    // Cari permukaan air tepat di depan dan sesuaikan pitch saja (yaw tidak
+    // diubah, jadi lemparan tidak ke kiri/kanan). false = pakai arah bot
+    // terakhir tanpa scan air.
     aimAtWater: true,
     waterRadius: 12,
     // Cek bobber setelah lempar: kalau tidak masuk air, tarik + lempar lagi.

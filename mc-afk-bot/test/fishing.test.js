@@ -451,21 +451,32 @@ async function aimTests() {
   process.stdout.write('[fishing] bidikan ke air sebelum lempar\n');
   const rod = { name: 'fishing_rod', slot: 10, count: 1 };
 
-  const aimed = withWater(makeBot([rod]), [[4, 63, 0]]);
+  const aimed = withWater(makeBot([rod]), [[0, 63, -4]]);
   const aimedAgent = attachFishing(aimed, {
     fishing: { enabled: true, verifyWater: false, equipRetryMs: 100, loopMs: 100 }
   }, quietLogger());
   aimedAgent.start();
   await wait(230);
-  check('air membuat bot memutar badan', aimed.looks.length >= 1, JSON.stringify(aimed.looks));
-  check('yaw mengarah ke air (+X)', Math.abs(aimed.looks[0].yaw + Math.PI / 2) < 0.01, String(aimed.looks[0].yaw));
+  check('air di depan membuat bot menyesuaikan bidikan', aimed.looks.length >= 1, JSON.stringify(aimed.looks));
+  check('yaw tetap lurus ke depan', Math.abs(aimed.looks[0].yaw) < 0.01, String(aimed.looks[0].yaw));
   check('pitch mengarah ke bawah', aimed.looks[0].pitch < 0 && aimed.looks[0].pitch >= -1.2, String(aimed.looks[0].pitch));
   check('bot.look dipaksa mengikuti bidikan', aimed.looks[0].force === true);
   check('air tidak menambah lemparan', aimedAgent.stats.casts === 1, String(aimedAgent.stats.casts));
   check('statistik bidikan air tercatat', aimedAgent.stats.waterCasts >= 1, String(aimedAgent.stats.waterCasts));
-  check('status memuat air terakhir', Boolean(aimedAgent.status().water) && aimedAgent.status().water.x === 4, JSON.stringify(aimedAgent.status().water));
+  check('status memuat air terakhir', Boolean(aimedAgent.status().water) && aimedAgent.status().water.z === -4, JSON.stringify(aimedAgent.status().water));
   check('status memuat opsi bidikan', aimedAgent.status().aimAtWater === true && aimedAgent.status().waterRadius === 12);
   aimedAgent.stop();
+
+  const side = withWater(makeBot([rod]), [[4, 63, 0]]);
+  const sideAgent = attachFishing(side, {
+    fishing: { enabled: true, equipRetryMs: 100, loopMs: 100 }
+  }, quietLogger());
+  sideAgent.start();
+  await wait(230);
+  check('air di samping tidak memutar badan', side.looks.length === 0 && side.entity.yaw === 0, JSON.stringify(side.looks));
+  check('air di samping bukan target bidikan', sideAgent.stats.waterCasts === 0 && sideAgent.status().water === null);
+  check('tanpa air depan tetap melempar lurus', sideAgent.stats.casts === 1, String(sideAgent.stats.casts));
+  sideAgent.stop();
 
   const dry = makeBot([rod]);
   const dryAgent = attachFishing(dry, {
@@ -509,19 +520,19 @@ async function retryTests() {
     }
   }
 
-  await runCase([[4, 63, 0]], { ...fast }, 600, (agent) => {
+  await runCase([[0, 63, -4]], { ...fast }, 600, (agent) => {
     check('bobber di darat memicu lempar ulang', agent.stats.casts === 3, `${agent.stats.casts} lemparan`);
     check('jumlah retry dibatasi', agent.stats.waterRetries === 2, String(agent.stats.waterRetries));
     check('berhenti setelah batas retry', agent.casting === false && agent.status().waterRetryCount === 2);
     check('alasan gagal tercatat', /tidak masuk air/.test(agent.stats.lastError || ''), String(agent.stats.lastError));
   });
 
-  await runCase([[4, 63, 0], [3, 64, 3]], { ...fast }, 400, (agent) => {
+  await runCase([[0, 63, -4], [3, 64, 3]], { ...fast }, 400, (agent) => {
     check('bobber masuk air tidak diulang', agent.stats.casts === 1 && agent.stats.waterRetries === 0, `${agent.stats.casts}/${agent.stats.waterRetries}`);
     check('pendaratan di air tercatat', agent.stats.landedInWater === 1, String(agent.stats.landedInWater));
   });
 
-  await runCase([[4, 63, 0]], {
+  await runCase([[0, 63, -4]], {
     ...fast, once: false, maxWaterRetries: 1,
     castTimeoutMs: 1000, biteTimeoutMs: 5000
   }, 500, (agent) => {
@@ -529,7 +540,7 @@ async function retryTests() {
     check('tidak menunggu biteTimeout penuh', agent.stats.timeouts === 0, String(agent.stats.timeouts));
   });
 
-  await runCase([[4, 63, 0]], { ...fast, verifyWater: false, maxWaterRetries: 3 }, 400, (agent) => {
+  await runCase([[0, 63, -4]], { ...fast, verifyWater: false, maxWaterRetries: 3 }, 400, (agent) => {
     check('verifyWater=false tidak mengulang', agent.stats.casts === 1 && agent.stats.waterRetries === 0, `${agent.stats.casts}/${agent.stats.waterRetries}`);
     check('status cek mati', agent.status().verifyWater === false);
     check('status memuat batas retry', agent.status().maxWaterRetries === 3, String(agent.status().maxWaterRetries));
@@ -576,7 +587,7 @@ async function hookTests() {
     let fishing = true;
     const config = {
       afk: {
-        mode: 'wander', yawStepDeg: 30, pitchMinDeg: -20, pitchMaxDeg: 20,
+        mode: 'wander', yawStepDeg: 30, pitchMinDeg: -20, pitchMaxDeg: -5,
         swingArm: true, jumpChance: 1, minIntervalMs: 100000, maxIntervalMs: 100000
       },
       survival: { autoEat: false, rescue: false, eatBelowFood: 0, eatBelowHealth: 0, lowHealthQuit: 0 }
@@ -585,7 +596,8 @@ async function hookTests() {
     const before = { ...behavior.stats };
     behavior.idleAction();
     check('idle action tetap jalan saat fishing', behavior.stats.idleActions === before.idleActions + 1, String(behavior.stats.idleActions));
-    check('kepala tetap diputar anti-AFK', bot.entity.yaw !== 0 || bot.entity.pitch !== 0, `${bot.entity.yaw} ${bot.entity.pitch}`);
+    check('pitch tetap digerakkan anti-AFK', bot.entity.pitch < 0, `${bot.entity.yaw} ${bot.entity.pitch}`);
+    check('yaw tidak berubah saat fishing', bot.entity.yaw === 0 && bot.looks.every((look) => look.yaw === 0), JSON.stringify(bot.looks));
     check('tangan tidak diayunkan saat fishing', behavior.stats.swings === 0, String(behavior.stats.swings));
     check('kaki tidak digerakkan saat fishing', behavior.stats.walks === 0 && behavior.stats.jumps === 0 && bot.moves.length === 0, JSON.stringify(bot.moves));
 

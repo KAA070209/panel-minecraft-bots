@@ -201,11 +201,13 @@ function attachBehaviors(bot, config, logger, hooks = {}) {
     return min + Math.random() * Math.max(0, max - min);
   }
 
-  function lookAround() {
+  function lookAround(keepYaw = false) {
     const { yawStepDeg, pitchMinDeg, pitchMaxDeg } = config.afk;
     const step = ((Math.random() * 2 - 1) * yawStepDeg * Math.PI) / 180;
     const pitch = ((pitchMinDeg + Math.random() * (pitchMaxDeg - pitchMinDeg)) * Math.PI) / 180;
-    const yaw = bot.entity.yaw + step;
+    // Saat mancing, yaw dikunci supaya lemparan tetap lurus ke depan. Pitch
+    // tetap digerakkan untuk anti-AFK dan tidak mempengaruhi arah kiri/kanan.
+    const yaw = keepYaw ? bot.entity.yaw : bot.entity.yaw + step;
     // Sudut yang dipakai bot.look() dicatat di entity sekalian, sama seperti
     // yang dilakukan Mineflayer di entity.look(): kalau tidak, arah pandang
     // lokal masih berisi sudut lama dan semua hitungan yang membacanya (mis.
@@ -249,9 +251,10 @@ function attachBehaviors(bot, config, logger, hooks = {}) {
     if (foragingActive()) return;
     const mode = config.afk.mode;
     // Putar kepala tetap jalan supaya anti-AFK tidak mati, tapi jangan ayunkan
-    // tangan/jalan/lompat saat bobber sedang dipasang.
+    // tangan/jalan/lompat saat bobber sedang dipasang. Saat fishing hanya pitch
+    // yang digerakkan: yaw dipertahankan agar pancingan tidak melenceng.
     const fishing = fishingActive();
-    lookAround();
+    lookAround(fishing);
     if (!fishing) {
       if (config.afk.swingArm) {
         bot.swingArm(Math.random() < 0.5 ? 'right' : 'left', true);

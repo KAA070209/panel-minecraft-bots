@@ -6,6 +6,9 @@ const DEFAULT_ROD_NAMES = ['fishing_rod', 'fishingrod', 'fishing_pole', 'fishing
 const BOBBER_NAMES = new Set(['fishing_bobber', 'fishingbobber', 'fishing_bobber_entity']);
 const WATER_BLOCKS = new Set(['water', 'flowing_water']);
 const AIR_BLOCKS = new Set(['air', 'cave_air', 'void_air']);
+// Saat mancing, bot hanya boleh membidik air di depan. Memutar ke samping
+// bikin lemparan ke kiri/kanan, jadi yaw tidak pernah diubah saat fishing.
+const FORWARD_CONE_DEG = 20;
 
 function normalizeName(value) {
   return String(value == null ? '' : value).toLowerCase().replace(/[\s-]+/g, '_');
@@ -104,6 +107,11 @@ function findWater(bot, options = {}) {
   const originX = Math.floor(base.x);
   const originY = Math.floor(base.y);
   const originZ = Math.floor(base.z);
+  // options.yaw membatasi pencarian ke depan (dipakai auto-mancing). Tanpa yaw,
+  // findWater tetap mencari ke segala arah seperti pemakaian langsung/lainnya.
+  const forwardYaw = Number(options.yaw);
+  const rawCone = Number(options.coneDeg);
+  const coneRad = (Math.max(0, Math.min(90, Number.isFinite(rawCone) ? rawCone : FORWARD_CONE_DEG)) * Math.PI) / 180;
   const block = (x, y, z) => {
     try {
       return bot.blockAt(new Vec3(x, y, z));
@@ -122,6 +130,11 @@ function findWater(bot, options = {}) {
           const x = originX + dx;
           const y = originY + dy;
           const z = originZ + dz;
+          if (Number.isFinite(forwardYaw)) {
+            const toward = Math.atan2(-(x + 0.5 - base.x), -(z + 0.5 - base.z));
+            const diff = Math.atan2(Math.sin(toward - forwardYaw), Math.cos(toward - forwardYaw));
+            if (Math.abs(diff) > coneRad) continue;
+          }
           if (!isWaterBlock(block(x, y, z))) continue;
           if (!AIR_BLOCKS.has(blockName(block(x, y + 1, z)))) continue;
           return {
@@ -302,19 +315,20 @@ function attachFishing(bot, config, logger, hooks = {}) {
     return true;
   }
 
-  // Bidik permukaan air terdekat sebelum melempar. Kalau tidak ada air dalam
-  // radius, bot tetap melempar mengikuti arahnya seperti sebelumnya.
+  // Bidik permukaan air tepat di depan sebelum melempar. Yaw bot tidak diubah
+  // supaya pancingan selalu lurus ke arah hadap; hanya pitch yang menyesuaikan
+  // tinggi air. Kalau tidak ada air di depan, bot tetap melempar lurus saja.
   function aimAtWater() {
     if (!aimAtWaterEnabled) return null;
-    const target = findWater(bot, { radius: waterRadius });
+    const yaw = bot.entity && Number.isFinite(bot.entity.yaw) ? bot.entity.yaw : 0;
+    const target = findWater(bot, { radius: waterRadius, yaw, coneDeg: FORWARD_CONE_DEG });
     if (!target || !bot.entity || typeof bot.look !== 'function') return null;
     const eye = bot.entity.position.y + (bot.entity.eyeHeight || 1.62);
     const dx = target.x - bot.entity.position.x;
     const dz = target.z - bot.entity.position.z;
     const dy = target.y - eye;
-    // Sama seperti kompas mineflayer: yaw negatif = ke +X, pitch negatif =
-    // lihat ke bawah. Dibatasi supaya tidak menembak lurus ke kaki sendiri.
-    const yaw = Math.atan2(-dx, -dz);
+    // Sama seperti kompas mineflayer: pitch negatif = lihat ke bawah. Dibatasi
+    // supaya tidak menembak lurus ke kaki sendiri. Yaw dipertahankan apa adanya.
     const pitch = Math.max(-1.2, Math.min(0.8, Math.atan2(dy, Math.hypot(dx, dz))));
     void bot.look(yaw, pitch, true);
     stats.waterCasts += 1;
