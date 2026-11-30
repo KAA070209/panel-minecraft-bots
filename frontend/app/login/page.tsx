@@ -1,7 +1,8 @@
 'use client';
 
-import { useEffect, useRef, useState } from 'react';
+import { Suspense, useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
+import { useSearchParams } from 'next/navigation';
 import { ArrowRight, AtSign, Box, Clock3, Lock, Mail, ShieldCheck } from 'lucide-react';
 import { isApprovalRequired, useAuth, type LoginApprovalRequired } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
@@ -53,7 +54,7 @@ const DISCORD_ERRORS: Record<string, { id: string; en: string }> = {
   }
 };
 
-export default function LoginPage() {
+function LoginContent() {
   const { login, verifyEmail, resendVerification, user, loading, navigate } = useAuth();
   const { language } = useLanguage();
   const [email, setEmail] = useState('');
@@ -70,10 +71,12 @@ export default function LoginPage() {
   credentials.current = { email, password };
   const polling = useRef(false);
 
-  const query = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
-  const nextParam = query?.get('next') ?? null;
+  // Dibaca lewat useSearchParams (di dalam Suspense) agar render server dan
+  // hidrasi klien menghasilkan markup yang sama.
+  const searchParams = useSearchParams();
+  const nextParam = searchParams.get('next');
   const safeNext = nextParam && nextParam.startsWith('/') && !nextParam.startsWith('//') ? nextParam : '/dashboard';
-  const discordErrorCode = query?.get('discord_error') ?? '';
+  const discordErrorCode = searchParams.get('discord_error') ?? '';
   const discordError = DISCORD_ERRORS[discordErrorCode] ?? DISCORD_ERRORS.INTERNAL;
 
   useEffect(() => {
@@ -392,5 +395,13 @@ export default function LoginPage() {
         </Link>
       </p>
     </AuthShell>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <Suspense fallback={<AuthShell><p className="text-sm text-slate-400">Memuat...</p></AuthShell>}>
+      <LoginContent />
+    </Suspense>
   );
 }

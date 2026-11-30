@@ -13,6 +13,11 @@ export const metadata: Metadata = {
   icons: {
     icon: [{ url: '/favicon.ico', type: 'image/png', sizes: '1024x1024' }],
     apple: [{ url: '/apple-icon.png', sizes: '180x180', type: 'image/png' }]
+  },
+  // Cegah penerjemah browser (Chrome/Edge) mengubah DOM di luar kendali React.
+  // Terjemahan otomatis pernah memicu NotFoundError: insertBefore pada commit React.
+  other: {
+    google: 'notranslate'
   }
 };
 
@@ -23,7 +28,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="id">
+    <html lang="id" translate="no">
       <body>
         <LanguageProvider>
           <AuthProvider>{children}</AuthProvider>
