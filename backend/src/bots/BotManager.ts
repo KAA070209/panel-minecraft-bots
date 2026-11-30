@@ -86,9 +86,9 @@ export class BotManager {
     const bot = await store.getBot(botId);
     if (!bot) throw notFound('Bot tidak ditemukan');
     if (actorUserId && bot.userId !== actorUserId && !isRestore) throw notFound('Bot tidak ditemukan');
-    if (bot.authMode === 'microsoft') {
+    if (bot.authMode === 'microsoft' && bot.edition !== 'bedrock') {
       throw badRequest(
-        'Autentikasi Microsoft belum didukung worker saat ini. Gunakan mode Offline.',
+        'Autentikasi Microsoft belum didukung worker saat ini untuk Java. Gunakan mode Offline.',
         'MICROSOFT_UNSUPPORTED'
       );
     }

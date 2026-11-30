@@ -178,8 +178,11 @@ export const botSchema = z.object({
     .trim()
     .regex(/^[A-Za-z0-9_]{3,16}$/, 'Username 3-16 karakter: huruf, angka, underscore')
     .optional(),
-  password: z.string().min(1, 'Password wajib diisi').max(64)
-});
+  password: z.string().max(64).optional().default('')
+}).refine(
+  (data) => data.edition === 'bedrock' || data.authMode === 'microsoft' || (data.password && data.password.length > 0),
+  { message: 'Password wajib diisi untuk mode offline (Java).', path: ['password'] }
+);
 
 export const commandSchema = z.object({
   line: z.string().trim().min(1, 'Perintah wajib diisi').max(200)

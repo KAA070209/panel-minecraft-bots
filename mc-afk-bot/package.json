@@ -38,9 +38,7 @@
   },
   "dependencies": {
     "mineflayer": "^4.23.0",
-    "socks": "^2.8.4"
-  },
-  "optionalDependencies": {
+    "socks": "^2.8.4",
     "bedrock-protocol": "3.59.0"
   }
 }

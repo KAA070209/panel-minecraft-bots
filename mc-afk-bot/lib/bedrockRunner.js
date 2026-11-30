@@ -98,11 +98,9 @@ function createBedrockRunner({ config, logger, clientFactory = defaultClientFact
         host: config.server.host,
         port: Number(config.server.port) || 19132,
         username: config.account.username,
-        // Panel hanya mendukung akun offline; server online-mode butuh token
-        // Microsoft/Xbox yang belum tersedia di alur panel ini.
-        offline: true,
+        // Bedrock selalu Xbox/Microsoft (online)
+        offline: config.edition === 'bedrock' ? false : config.authMode === 'offline',
         ...(config.version ? { version: String(config.version) } : {}),
-        // Hindari ketergantungan kompilasi native raknet di worker Docker.
         raknetBackend: 'jsp-raknet',
         conLog: null
       });

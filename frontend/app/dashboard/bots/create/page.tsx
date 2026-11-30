@@ -54,6 +54,9 @@ export default function CreateBotPage() {
       setPort(value === 'bedrock' ? '19132' : '25565');
       setMinecraftVersion(value === 'bedrock' ? '1.21.130' : '1.21.1');
     }
+    if (value === 'bedrock') {
+      setAuthMode('microsoft');
+    }
   };
 
   const chooseServer = (value: string) => {
@@ -164,9 +167,13 @@ export default function CreateBotPage() {
 
             <div className="grid gap-5 sm:grid-cols-2">
               <Field label={t('Mode login', language)}>
-                <Select value={authMode} onChange={(event) => setAuthMode(event.target.value as AuthMode)}>
+                <Select
+                  value={edition === 'bedrock' ? 'microsoft' : authMode}
+                  onChange={(event) => setAuthMode(event.target.value as AuthMode)}
+                  disabled={edition === 'bedrock'}
+                >
                   <option value="offline">{t('Offline (didukung)', language)}</option>
-                  <option value="microsoft">{t('Microsoft (belum didukung)', language)}</option>
+                  <option value="microsoft">{edition === 'bedrock' ? t('Microsoft / Xbox (otomatis)', language) : t('Microsoft (Java)', language)}</option>
                 </Select>
               </Field>
               <Field label={t('Username bot', language)} hint={t('3-16 karakter: huruf, angka, underscore.', language)}>
@@ -174,8 +181,22 @@ export default function CreateBotPage() {
               </Field>
             </div>
 
-            <Field label="Password" hint={t('Wajib diisi untuk bot ini.', language)}>
-              <Input type="password" required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="Password bot" />
+            <Field
+              label="Password"
+              hint={
+                edition === 'bedrock' || authMode === 'microsoft'
+                  ? t('Tidak diperlukan untuk Microsoft/Xbox.', language)
+                  : t('Wajib diisi untuk bot ini.', language)
+              }
+            >
+              <Input
+                type="password"
+                required={edition !== 'bedrock' && authMode !== 'microsoft'}
+                value={password}
+                onChange={(event) => setPassword(event.target.value)}
+                placeholder={edition === 'bedrock' || authMode === 'microsoft' ? t('Opsional (tidak dipakai)', language) : 'Password bot'}
+                disabled={edition === 'bedrock'}
+              />
             </Field>
           </div>
 

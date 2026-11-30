@@ -213,10 +213,13 @@ export async function startBot(cfg: BotConfig) {
   const controlPort = await findFreePort();
   const controlToken = cfg.controlToken || crypto.randomBytes(24).toString('hex');
   const configPath = path.join(config.runtimeDir, `${cfg.botId}.json`);
+  const isBedrock = cfg.edition === 'bedrock';
+  const authMode = isBedrock ? 'microsoft' : cfg.authMode;
   const botConfig = {
     server: { host: cfg.host, port: cfg.port },
     account: { username: cfg.username },
-    edition: cfg.edition === 'bedrock' ? 'bedrock' : 'java',
+    edition: isBedrock ? 'bedrock' : 'java',
+    authMode,
     version: cfg.minecraftVersion || null,
     proxy: cfg.proxy?.enabled
       ? {
@@ -229,7 +232,7 @@ export async function startBot(cfg: BotConfig) {
         }
       : { enabled: false },
     register: {
-      enabled: cfg.authMode !== 'microsoft',
+      enabled: !isBedrock && authMode !== 'microsoft',
       mode: 'auto',
       password: cfg.password || '',
       delayMs: 1500,
