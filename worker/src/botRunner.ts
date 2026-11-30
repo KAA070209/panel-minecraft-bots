@@ -259,7 +259,6 @@ export async function startBot(cfg: BotConfig) {
   };
   fs.writeFileSync(configPath, JSON.stringify(botConfig, null, 2), { encoding: 'utf8', mode: 0o600 });
 
-  const isBedrock = cfg.edition === 'bedrock';
   const entry = path.resolve(
     config.botWorkerDir,
     isBedrock ? config.botWorkerBedrockEntry : config.botWorkerEntry
