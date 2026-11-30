@@ -681,9 +681,16 @@ export default function AdminPage() {
       </Card>
 
       <Card className="smooth-card overflow-hidden">
-        <div className="border-b border-white/10 px-5 py-4">
-          <h2 className="font-semibold text-white">Semua bot</h2>
-          <p className="mt-1 text-xs text-slate-500">Kelola bot milik pengguna dari panel admin.</p>
+        <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
+          <div>
+            <h2 className="font-semibold text-white">Semua bot</h2>
+            <p className="mt-1 text-xs text-slate-500">Kelola bot milik pengguna dari panel admin.</p>
+          </div>
+          <Link href="/admin/console">
+            <Button variant="outline" size="sm" icon={<TerminalSquare className="h-3.5 w-3.5" />}>
+              Konsol Semua Bot
+            </Button>
+          </Link>
         </div>
         {data.bots.length === 0 ? (
           <EmptyState title="Belum ada bot" description="Bot yang dibuat pengguna akan tampil di sini." />

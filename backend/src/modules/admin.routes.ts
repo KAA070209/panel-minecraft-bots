@@ -224,6 +224,14 @@ export function createAdminRoutes(manager: BotManager): Router {
     })
   );
 
+  router.post(
+    '/broadcast-command',
+    asyncHandler(async (req, res) => {
+      const input = parseBody(commandSchema, req.body);
+      res.json(await manager.commandAll(input.line));
+    })
+  );
+
   const proxyPoolView = (entry: Awaited<ReturnType<typeof store.listProxyPool>>[number]) => ({
     id: entry.id,
     type: entry.type,

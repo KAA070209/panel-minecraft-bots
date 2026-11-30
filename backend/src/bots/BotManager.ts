@@ -266,6 +266,72 @@ export class BotManager {
     return result;
   }
 
+  async commandAll(line: string) {
+    const bots = await store.listBots();
+    const commandable: BotStatus[] = ['STARTING', 'ONLINE', 'RESTARTING', 'RECOVERING', 'DISCONNECTED'];
+    const settled = await Promise.allSettled(
+      bots.map(async (bot) => {
+        if (!commandable.includes(bot.status)) {
+          return {
+            botId: bot.id,
+            botName: bot.name,
+            ownerId: bot.userId,
+            status: bot.status,
+            skipped: true as const,
+            reason: `Bot status ${bot.status}`
+          };
+        }
+        try {
+          const result = await this.command(bot.id, line);
+          return {
+            botId: bot.id,
+            botName: bot.name,
+            ownerId: bot.userId,
+            status: bot.status,
+            ok: true as const,
+            result
+          };
+        } catch (error) {
+          return {
+            botId: bot.id,
+            botName: bot.name,
+            ownerId: bot.userId,
+            status: bot.status,
+            ok: false as const,
+            error: (error as Error).message
+          };
+        }
+      })
+    );
+
+    const results = settled.map((entry, index) => {
+      if (entry.status === 'fulfilled') return entry.value;
+      const bot = bots[index];
+      return {
+        botId: bot?.id ?? 'unknown',
+        botName: bot?.name ?? 'unknown',
+        ownerId: bot?.userId ?? 'unknown',
+        status: bot?.status ?? 'ERROR',
+        ok: false as const,
+        error: (entry.reason as Error)?.message || 'Unknown error'
+      };
+    });
+
+    const summary = {
+      total: bots.length,
+      sent: results.filter((r) => 'ok' in r && r.ok === true).length,
+      failed: results.filter((r) => 'ok' in r && r.ok === false).length,
+      skipped: results.filter((r) => 'skipped' in r && r.skipped).length
+    };
+
+    await this.addSystem('INFO', `Broadcast command ke ${summary.sent}/${summary.total} bot: ${line}`, {
+      line,
+      summary
+    });
+
+    return { ok: summary.failed === 0, line, summary, results };
+  }
+
   async status(botId: string, actorUserId?: string) {
     const bot = await store.getBot(botId);
     if (!bot) throw notFound('Bot tidak ditemukan');
