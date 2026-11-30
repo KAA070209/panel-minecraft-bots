@@ -76,7 +76,20 @@ const DEFAULTS = {
     swingArm: true,
     jumpChance: 0.45
   },
-  survival: { autoEat: true, eatBelowFood: 18, eatBelowHealth: 17, rescue: true, lowHealthQuit: 0 },
+  survival: {
+    autoEat: true,
+    eatBelowFood: 18,
+    eatBelowHealth: 17,
+    rescue: true,
+    lowHealthQuit: 0,
+    // Setelah mati, bot kirim /back otomatis begitu respawn (EssentialsX dll).
+    backOnDeath: true,
+    backCommand: '/back',
+    backDelayMs: 1000,
+    backTimeoutMs: 15000,
+    backRetryCount: 2,
+    backRetryIntervalMs: 1500
+  },
   combat: {
     enabled: false,
     range: 12,
@@ -358,6 +371,16 @@ function fromEnv(env) {
   if (env.MC_START_STOPALL) {
     out.startup = { stopAll: env.MC_START_STOPALL !== '0' && env.MC_START_STOPALL !== 'false' };
   }
+  if (env.MC_BACK_ON_DEATH !== undefined) {
+    out.survival = {
+      ...out.survival,
+      backOnDeath: env.MC_BACK_ON_DEATH !== '0' && env.MC_BACK_ON_DEATH !== 'false'
+    };
+  }
+  if (env.MC_BACK_COMMAND) out.survival = { ...out.survival, backCommand: env.MC_BACK_COMMAND };
+  if (env.MC_BACK_DELAY_MS) out.survival = { ...out.survival, backDelayMs: Number(env.MC_BACK_DELAY_MS) };
+  if (env.MC_BACK_RETRY_COUNT) out.survival = { ...out.survival, backRetryCount: Number(env.MC_BACK_RETRY_COUNT) };
+  if (env.MC_BACK_RETRY_INTERVAL_MS) out.survival = { ...out.survival, backRetryIntervalMs: Number(env.MC_BACK_RETRY_INTERVAL_MS) };
   if (env.MC_SHOP) out.shop = { enabled: env.MC_SHOP !== '0' && env.MC_SHOP !== 'false' };
   if (env.MC_SHOP_COMMAND) out.shop = { ...out.shop, command: env.MC_SHOP_COMMAND };
   if (env.MC_FARM) out.farm = { enabled: env.MC_FARM !== '0' && env.MC_FARM !== 'false' };
@@ -512,6 +535,30 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
     && config.startup.stopAll !== '0'
     && config.startup.stopAll !== 'false';
   config.join.spawnTimeoutMs = Number(config.join.spawnTimeoutMs);
+  if (!config.survival || typeof config.survival !== 'object') config.survival = { ...DEFAULTS.survival };
+  config.survival = { ...DEFAULTS.survival, ...config.survival };
+  config.survival.backOnDeath = config.survival.backOnDeath !== false
+    && config.survival.backOnDeath !== '0'
+    && config.survival.backOnDeath !== 'false';
+  config.survival.backCommand = typeof config.survival.backCommand === 'string' && config.survival.backCommand.trim()
+    ? config.survival.backCommand.trim()
+    : DEFAULTS.survival.backCommand;
+  config.survival.backDelayMs = Math.min(
+    10000,
+    Math.max(0, Number(config.survival.backDelayMs) || 0)
+  );
+  config.survival.backTimeoutMs = Math.min(
+    60000,
+    Math.max(100, Number(config.survival.backTimeoutMs) || DEFAULTS.survival.backTimeoutMs)
+  );
+  const backRetryCount = Number(config.survival.backRetryCount);
+  config.survival.backRetryCount = Number.isFinite(backRetryCount)
+    ? Math.min(10, Math.max(0, Math.floor(backRetryCount)))
+    : DEFAULTS.survival.backRetryCount;
+  config.survival.backRetryIntervalMs = Math.min(
+    10000,
+    Math.max(250, Number(config.survival.backRetryIntervalMs) || DEFAULTS.survival.backRetryIntervalMs)
+  );
   config.register.delayMs = Number(config.register.delayMs);
   config.register.retryMs = Number(config.register.retryMs);
   config.register.maxAttempts = Number(config.register.maxAttempts);

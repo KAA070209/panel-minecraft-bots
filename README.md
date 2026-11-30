@@ -27,6 +27,7 @@ Panel web untuk membuat, menjalankan, dan memantau bot Minecraft `mc-afk-bot` da
 - Kontrol `start`, `stop`, dan `restart` bot dari panel.
 - Status bot live dan konsol log real-time melalui WebSocket.
 - Pengiriman perintah bot langsung dari browser (misalnya `status`, `pos`, `inv`, `farm`).
+- Auto `/back` saat bot mati di dalam game (setelah respawn), bisa dinonaktifkan/diganti lewat konfigurasi worker.
 - Server tersimpan: host, port, dan versi Minecraft favorit.
 - Halaman profil, pengaturan notifikasi, dan ubah password.
 - Panel admin untuk melihat pengguna, bot, worker, dan log sistem.

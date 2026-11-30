@@ -14,6 +14,7 @@ const { attachMining } = require('./mining');
 const { attachShop } = require('./shop');
 const { createRegisterAgent } = require('./register');
 const { createChatGameAgent } = require('./chatgame');
+const { attachDeathBack } = require('./deathback');
 const { formatDuration } = require('./logger');
 
 const AFK_KICK_PATTERN = /afk|idle|inactive|terlalu lama|too long|spam/i;
@@ -75,6 +76,7 @@ function createRunner({ config, logger, onStateChange }) {
     fishing: null,
     mining: null,
     foraging: null,
+    deathBack: null,
     // startup.stopAll = true membuat semua fitur mati saat proses baru jalan.
     // Agent tetap dipasang supaya bisa dinyalakan lewat `forage on` dan teman-temannya.
     featuresStopped: Boolean(config.startup && config.startup.stopAll === true),
@@ -233,6 +235,10 @@ function createRunner({ config, logger, onStateChange }) {
       // Foraging dan mining tidak boleh menyetir bot bersamaan.
       foragingBusy
     });
+    // Auto-/back bukan bagian dari FEATURE_KEYS: tetap jalan walau semua fitur
+    // sengaja dimatikan lewat startup.stopAll.
+    state.deathBack = attachDeathBack(state.bot, featureConfig, logger);
+    state.deathBack.start();
     state.archery.start();
     state.combat.start();
     state.farm.start();
@@ -279,6 +285,10 @@ function createRunner({ config, logger, onStateChange }) {
     if (state.foraging) {
       state.foraging.stop();
       state.foraging = null;
+    }
+    if (state.deathBack) {
+      state.deathBack.stop();
+      state.deathBack = null;
     }
     if (state.behavior) {
       state.behavior.stop();

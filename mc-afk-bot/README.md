@@ -319,6 +319,18 @@ kepala. Bot hanya melangkah ke blok yang di atasnya ada block solid, jadi tidak 
 | `eatBelowHealth` | `17` | makan kalau HP < 17 (untuk regen) |
 | `rescue` | `true` | keluar dari lava / air, kembali ke blok aman |
 | `lowHealthQuit` | `0` | keluar kalau HP <= nilai ini; `0` = nonaktif |
+| `backOnDeath` | `true` | kirim perintah `/back` otomatis setelah bot mati dan respawn |
+| `backCommand` | `/back` | perintah yang dikirim (ubah kalau server memakai alias) |
+| `backDelayMs` | `1000` | jeda setelah respawn sebelum mengirim perintah |
+| `backTimeoutMs` | `15000` | pengaman: kirim perintah kalau paket respawn tidak terdeteksi |
+| `backRetryCount` | `2` | jumlah pengiriman ulang `/back` setelah percobaan pertama |
+| `backRetryIntervalMs` | `1500` | jeda antar percobaan ulang `/back` |
+
+`backOnDeath` berlaku untuk mati **di dalam game**, bukan proses bot yang berhenti. Perintah
+dikirim sekali per kematian setelah mineflayer selesai respawn, jadi tidak perlu menjalankan
+`/back` manual dari konsol. Kalau server tidak punya plugin `/back` (mis. EssentialsX/CMI),
+matikan dengan `"backOnDeath": false` supaya tidak ada perintah asing di log. Fitur ini
+hanya untuk engine Java; spike Bedrock belum memilikinya.
 
 ### `combat` (pukul mob)
 
@@ -791,7 +803,9 @@ MC_HOST, MC_PORT, MC_USERNAME, MC_VERSION, MC_REGISTER_MODE, MC_REGISTER_PASSWOR
 MC_NO_REGISTER, MC_LOG_LEVEL, MC_AFK_MODE, MC_AFK_INTERVAL, MC_COMBAT, MC_FISHING,
 MC_FISHING_ONCE, MC_FISHING_AIM_WATER, MC_FISHING_WATER_RADIUS, MC_FISHING_VERIFY_WATER,
 MC_FISHING_WATER_CHECK_MS, MC_FISHING_WATER_RETRIES, MC_SHOP, MC_SHOP_COMMAND,
-MC_FARM, MC_CONFIG, MC_CONFIG_JSON, MC_API, MC_API_HOST, MC_API_PORT, MC_API_TOKEN
+MC_FARM, MC_BACK_ON_DEATH, MC_BACK_COMMAND, MC_BACK_DELAY_MS,
+MC_BACK_RETRY_COUNT, MC_BACK_RETRY_INTERVAL_MS,
+MC_CONFIG, MC_CONFIG_JSON, MC_API, MC_API_HOST, MC_API_PORT, MC_API_TOKEN
 ```
 
 `MC_CONFIG` menunjuk file JSON lain; `MC_CONFIG_JSON` menerima objek JSON langsung (dipakai
