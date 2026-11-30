@@ -70,6 +70,13 @@ class RealtimeGateway {
     }
   }
 
+  broadcastAll(event: string, payload: unknown): void {
+    const message = JSON.stringify({ event, payload });
+    for (const [ws] of this.clients) {
+      if (ws.readyState === WebSocket.OPEN) ws.send(message);
+    }
+  }
+
   /** Putuskan WebSocket milik user yang sesinya baru saja dicabut. */
   closeUser(userId: string): void {
     for (const [ws, owner] of this.clients) {

@@ -6,6 +6,7 @@ import { encryptSecret } from '../lib/crypto';
 import { asyncHandler, badRequest, notFound } from '../lib/errors';
 import { parseBody } from '../lib/http';
 import { getPlan } from '../lib/plans';
+import { realtime } from '../realtime/ws';
 import { botView, publicUser } from '../lib/views';
 import { adminUserSchema, commandSchema, proxyPoolBulkSchema, proxyPoolEntrySchema, proxyPoolUpdateSchema } from '../lib/validation';
 
@@ -17,6 +18,19 @@ export function createAdminRoutes(manager: BotManager): Router {
     '/overview',
     asyncHandler(async (_req, res) => {
       res.json(await store.overview());
+    })
+  );
+
+  router.post(
+    '/announce',
+    asyncHandler(async (req, res) => {
+      const body = req.body as { title?: string; message?: string } | undefined;
+      const title = String(body?.title || 'Pengumuman').trim().slice(0, 120) || 'Pengumuman';
+      const message = String(body?.message || '').trim().slice(0, 2000);
+      if (!message) throw badRequest('Pesan pengumuman wajib diisi');
+      realtime.broadcastAll('announcement', { title, message, at: new Date().toISOString() });
+      await store.addSystemLog('INFO', `Pengumuman dikirim admin: ${title}`, { messagePreview: message.slice(0, 200) });
+      res.json({ ok: true });
     })
   );
 

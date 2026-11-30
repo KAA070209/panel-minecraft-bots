@@ -79,6 +79,9 @@ export default function AdminPage() {
   const [proxyNote, setProxyNote] = useState('');
   const [proxyBulk, setProxyBulk] = useState('');
   const [proxyBusy, setProxyBusy] = useState(false);
+  const [announceTitle, setAnnounceTitle] = useState('Pengumuman');
+  const [announceMessage, setAnnounceMessage] = useState('');
+  const [announceBusy, setAnnounceBusy] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -217,6 +220,26 @@ export default function AdminPage() {
       setError(err instanceof Error ? err.message : 'Gagal menambah proxy.');
     } finally {
       setProxyBusy(false);
+    }
+  };
+
+  const sendAnnouncement = async (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!announceMessage.trim()) {
+      setError('Pesan pengumuman wajib diisi');
+      return;
+    }
+    setAnnounceBusy(true);
+    setError('');
+    setSuccess('');
+    try {
+      await apiFetch('/api/admin/announce', { method: 'POST', body: { title: announceTitle, message: announceMessage } });
+      setSuccess('Pengumuman terkirim ke semua user yang sedang online (realtime).');
+      setAnnounceMessage('');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Gagal mengirim pengumuman.');
+    } finally {
+      setAnnounceBusy(false);
     }
   };
 
@@ -590,6 +613,22 @@ export default function AdminPage() {
       </div>
 
       <Card className="smooth-card overflow-hidden">
+        <div className="border-b border-white/10 px-5 py-4">
+          <h2 className="font-semibold text-white">Kirim Pengumuman ke Semua User</h2>
+          <p className="mt-1 text-xs text-slate-500">Pengumuman dikirim realtime ke semua user yang sedang online (via WebSocket). Mereka akan menerima event notifikasi.</p>
+        </div>
+        <form onSubmit={(event) => void sendAnnouncement(event)} className="space-y-4 p-5">
+          <Field label="Judul">
+            <Input value={announceTitle} onChange={(e) => setAnnounceTitle(e.target.value)} placeholder="Pengumuman" maxLength={120} />
+          </Field>
+          <Field label="Pesan">
+            <Textarea value={announceMessage} onChange={(e) => setAnnounceMessage(e.target.value)} placeholder="Tulis pesan pengumuman..." rows={4} required />
+          </Field>
+          <Button type="submit" loading={announceBusy}>Kirim ke semua user</Button>
+        </form>
+      </Card>
+
+      <Card className="smooth-card overflow-hidden mt-6">
         <div className="flex flex-col gap-3 border-b border-white/10 px-5 py-4 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <h2 className="font-semibold text-white">Proxy Pool</h2>

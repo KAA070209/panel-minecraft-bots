@@ -76,8 +76,6 @@ function loadConfig(env = process.env, file = env.MC_ENV_FILE || DEFAULT_ENV_FIL
   return {
     envFile: file,
     envFileExists: fs.existsSync(file),
-    // Kunci yang datang dari environment asli, bukan dari file .env. dipakai
-    // untuk membedakan "config salah" dari "file .env memang tidak perlu ada".
     envKeys: Object.keys(fileEnv),
     fromEnvironment: CONFIG_KEYS.filter((key) => env[key] !== undefined && String(env[key]).trim() !== ''),
     discordToken: get(['DISCORD_TOKEN', 'DISCORD_BOT_TOKEN'], null),
@@ -92,7 +90,8 @@ function loadConfig(env = process.env, file = env.MC_ENV_FILE || DEFAULT_ENV_FIL
     requireConfirm: ['1', 'true', 'yes', 'on'].includes(String(get(['DISCORD_REQUIRE_CONFIRM'], 'false')).toLowerCase()),
     color: Number(get(['DISCORD_COLOR'], '0x2ecc71')) || 0x2ecc71,
     colorError: Number(get(['DISCORD_COLOR_ERROR'], '0xe74c3c')) || 0xe74c3c,
-    maxLength: Number(get(['DISCORD_MAX_LENGTH'], '1800')) || 1800
+    maxLength: Number(get(['DISCORD_MAX_LENGTH'], '1800')) || 1800,
+    whatsappUrl: get(['DISCORD_WHATSAPP_URL', 'WHATSAPP_URL'], null)
   };
 }
 

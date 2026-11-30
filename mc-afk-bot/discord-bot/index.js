@@ -1,6 +1,6 @@
 'use strict';
 
-const { Client, GatewayIntentBits, Partials, Events, ActivityType } = require('discord.js');
+const { Client, GatewayIntentBits, Partials, Events, ActivityType, ActionRowBuilder, ButtonBuilder, ButtonStyle } = require('discord.js');
 
 const { loadConfig, configErrors, configHints } = require('./config');
 const { createApiClient } = require('./api');
@@ -69,8 +69,20 @@ async function main() {
     allowedMentions: { parse: [] }
   });
 
-  async function reply(message, embed) {
+  function whatsappRow(url) {
+    if (!url) return null;
+    try {
+      return [new ActionRowBuilder().addComponents(
+        new ButtonBuilder().setLabel('Butuh bantuan? (WhatsApp)').setStyle(ButtonStyle.Link).setURL(url)
+      )];
+    } catch {
+      return null;
+    }
+  }
+
+  async function reply(message, embed, components) {
     const payload = { embeds: [embed] };
+    if (components && components.length) payload.components = components;
     try {
       return await message.reply(payload);
     } catch {
@@ -111,7 +123,8 @@ async function main() {
     const format = style(config);
 
     if (spec.name === 'help') {
-      await reply(message, formatHelp(DISCORD_COMMANDS, format));
+      const wa = whatsappRow(config.whatsappUrl);
+      await reply(message, formatHelp(DISCORD_COMMANDS, format), wa);
       return;
     }
 

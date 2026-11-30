@@ -11,6 +11,7 @@ import {
   LayoutDashboard,
   LogOut,
   Menu,
+  MessageCircle,
   Package,
   Server,
   Settings,
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 import { useAuth } from '@/components/AuthProvider';
 import { useLanguage } from '@/components/LanguageProvider';
+import { AnnouncementListener } from '@/components/AnnouncementListener';
 import { LiveClock } from '@/components/Live';
 import { LoginApprovalNotice } from '@/components/LoginApprovalNotice';
 import { planLabel } from '@/lib/plans';
@@ -138,6 +140,16 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         })}
       </nav>
 
+      <a
+        href={process.env.NEXT_PUBLIC_WHATSAPP_URL || 'https://wa.me/'}
+        target="_blank"
+        rel="noopener noreferrer"
+        className="mx-3 mb-3 flex items-center gap-2 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2.5 text-sm text-emerald-200 transition hover:bg-emerald-500/20"
+      >
+        <MessageCircle className="h-4 w-4" />
+        {language === 'id' ? 'Butuh bantuan? WhatsApp' : 'Need help? WhatsApp'}
+      </a>
+
       <div className="border-t border-white/10 p-4">
         <div className="rounded-xl border border-white/10 bg-white/[0.02] p-3">
           <div className="flex items-center gap-3">
@@ -171,6 +183,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   return (
     <div className="min-h-screen">
       <LoginApprovalNotice />
+      <AnnouncementListener />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">{sidebar}</aside>
       {mobileOpen ? (
         <div className="fixed inset-0 z-50 flex lg:hidden">
