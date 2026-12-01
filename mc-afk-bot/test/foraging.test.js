@@ -252,8 +252,7 @@ process.stdout.write('[foraging] lompat otomatis saat jalan terhalang\n');
   const solid = makeBot();
   groundRow(solid);
   put(solid, 0, 64, 1, 'stone');
-  put(solid, 0, 65, 1, 'stone');
-  check('blok padat di depan terdeteksi', Boolean(jumpObstacleAhead(solid, 0, { scanDistance: 1 })));
+  check('blok padat 1 blok di depan terdeteksi', Boolean(jumpObstacleAhead(solid, 0, { scanDistance: 1 })));
   check('log bukan rintangan lompat', isJumpObstacle({ name: 'oak_log', boundingBox: 'block' }) === false);
   check('lava bukan rintangan lompat', isJumpObstacle({ name: 'lava', boundingBox: 'empty' }) === false);
   check('kaktus berbahaya bukan rintangan lompat', isJumpObstacle({ name: 'cactus', boundingBox: 'block' }) === false);
@@ -276,11 +275,10 @@ process.stdout.write('[foraging] lompat otomatis saat jalan terhalang\n');
     for (let dz = -1; dz <= 1; dz += 1) {
       if (dx === 0 && dz === 0) continue;
       put(boxed, dx, 64, dz, 'stone');
-      put(boxed, dx, 65, dz, 'stone');
     }
   }
   const yaw = chooseWalkYaw(boxed, null, { scanDistance: 1 });
-  check('semua arah padat -> lurus dan lompat', yaw !== null && Math.abs(yaw - boxed.entity.yaw) < 0.001, String(yaw));
+  check('semua arah padat 1 blok -> lurus dan lompat', yaw !== null && Math.abs(yaw - boxed.entity.yaw) < 0.001, String(yaw));
 }
 
 process.stdout.write('\n');
@@ -418,7 +416,6 @@ async function agentTests() {
     for (let dz = -1; dz <= 1; dz += 1) {
       if (dx === 0 && dz === 0) continue;
       put(blockedBot, dx, 64, dz, 'stone');
-      put(blockedBot, dx, 65, dz, 'stone');
     }
   }
   const jumper = attachForaging(blockedBot, {
