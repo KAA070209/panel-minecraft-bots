@@ -451,6 +451,32 @@ async function agentTests() {
   } finally {
     trees.stop();
   }
+
+  process.stdout.write('\n');
+  process.stdout.write('[foraging] agent: hancurkan daun penghalang lalu tebang pohon\n');
+  const leafBot = makeBot([axe]);
+  groundRow(leafBot);
+  leafBot.autoMove = true;
+  for (let z = 0; z <= 5; z += 1) {
+    put(leafBot, -1, 64, z, 'stone');
+    put(leafBot, -1, 65, z, 'stone');
+    put(leafBot, 1, 64, z, 'stone');
+    put(leafBot, 1, 65, z, 'stone');
+  }
+  put(leafBot, 0, 64, 1, 'oak_leaves');
+  put(leafBot, 0, 65, 1, 'oak_leaves');
+  put(leafBot, 0, 64, 5, 'oak_log');
+  const leafAgent = attachForaging(leafBot, {
+    foraging: { enabled: true, loopMs: 40, stepMs: 60, equipRetryMs: 150, searchRadius: 8, treeScanMs: 100 }
+  }, quietLogger());
+  try {
+    await wait(1400);
+    check('daun penghalang dihancurkan', leafBot.digs.includes('oak_leaves'), JSON.stringify(leafBot.digs));
+    check('log tetap ditebang', leafBot.digs.includes('oak_log'), JSON.stringify(leafBot.digs));
+    check('state machine foraging tercatat', ['CHOP', 'COLLECT_ITEM', 'SEARCH_TREE', 'MOVE_TO_TREE', 'HANDLE_OBSTACLE'].includes(leafAgent.status().state), leafAgent.status().state);
+  } finally {
+    leafAgent.stop();
+  }
 }
 
 async function hookTests() {

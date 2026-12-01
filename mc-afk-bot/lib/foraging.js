@@ -182,12 +182,26 @@ function chooseYawToward(bot, target, options = {}) {
     return null;
   }
   const desired = Math.atan2(-dx, dz);
-  for (const offset of TOWARD_OFFSETS) {
+  const forwardOffsets = TOWARD_OFFSETS.filter((o) => Math.abs(o) <= Math.PI * 0.67);
+  const sideOffsets = TOWARD_OFFSETS.filter((o) => Math.abs(o) > Math.PI * 0.67);
+  for (const offset of forwardOffsets) {
     const yaw = desired + offset;
     if (mining.hazardAhead(bot, yaw, { scanDistance })) continue;
     if (mining.safeStep(bot, yaw, { scanDistance })) return yaw;
   }
-  for (const offset of TOWARD_OFFSETS) {
+  for (const offset of forwardOffsets) {
+    const yaw = desired + offset;
+    if (mining.hazardAhead(bot, yaw, { scanDistance })) continue;
+    if (jumpObstacleAhead(bot, yaw, jumpOpts)) return yaw;
+  }
+  for (const offset of sideOffsets) {
+    if (Math.cos(offset) < -0.15) continue;
+    const yaw = desired + offset;
+    if (mining.hazardAhead(bot, yaw, { scanDistance })) continue;
+    if (mining.safeStep(bot, yaw, { scanDistance })) return yaw;
+  }
+  for (const offset of sideOffsets) {
+    if (Math.cos(offset) < -0.15) continue;
     const yaw = desired + offset;
     if (mining.hazardAhead(bot, yaw, { scanDistance })) continue;
     if (jumpObstacleAhead(bot, yaw, jumpOpts)) return yaw;
@@ -350,6 +364,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
   let started = false;
   let working = false;
   let phase = 'idle';
+  let state = 'SEARCH_TREE';
   let loopTimer = null;
   let controlTimer = null;
   let jumpTimer = null;
@@ -372,7 +387,70 @@ function attachForaging(bot, config, logger, hooks = {}) {
   const skippedLogs = new Map();
   let lastWalkSpot = null;
   let walkStuck = 0;
+  let collectTarget = null;
+  let collectUntil = 0;
   const reported = new Set();
+  const DROP_ENTITY_NAMES = new Set(['item', 'Item', 'item_stack']);
+
+  function isDropEntity(entity) {
+    if (!entity || !entity.position) return false;
+    const name = entity.name || entity.displayName;
+    return typeof name === 'string' && DROP_ENTITY_NAMES.has(name);
+  }
+
+  function listDrops(radius) {
+    const maxDistance = Math.max(1, Number(radius) || 6);
+    if (!bot || !bot.entities || !bot.entity) return [];
+    const origin = bot.entity.position;
+    const drops = [];
+    for (const entity of Object.values(bot.entities)) {
+      if (!isDropEntity(entity)) continue;
+      const distance = origin.distanceTo(entity.position);
+      if (distance > maxDistance) continue;
+      drops.push({ entity, distance });
+    }
+    drops.sort((a, b) => a.distance - b.distance);
+    return drops;
+  }
+
+  const SAFE_BREAK_OBSTACLES = new Set([
+    'dirt', 'coarse_dirt', 'rooted_dirt', 'grass_block', 'podzol', 'mycelium',
+    'sand', 'red_sand', 'gravel', 'snow', 'snow_block',
+    'cobweb', 'vine', 'cave_vines', 'cave_vines_plant', 'weeping_vines', 'twisting_vines',
+    'oak_leaves', 'spruce_leaves', 'birch_leaves', 'jungle_leaves', 'acacia_leaves', 'dark_oak_leaves',
+    'mangrove_leaves', 'cherry_leaves', 'pale_oak_leaves', 'azalea_leaves', 'flowering_azalea_leaves',
+    'fern', 'large_fern', 'short_grass', 'tall_grass', 'grass', 'dead_bush', 'seagrass', 'tall_seagrass',
+    'dandelion', 'poppy', 'blue_orchid', 'allium', 'azure_bluet', 'oxeye_daisy', 'cornflower', 'lily_of_the_valley',
+    'sunflower', 'lilac', 'rose_bush', 'peony', 'pink_petals',
+    'brown_mushroom', 'red_mushroom', 'moss_carpet', 'moss_block'
+  ]);
+
+  function canBreakObstacle(block) {
+    if (!block || !block.name) return false;
+    const name = mining.normalizeName(block.name);
+    const airNames = new Set(['air', 'cave_air', 'void_air']);
+    if (!name || mining.isHazardBlock(name) || airNames.has(name)) return false;
+    if (block.boundingBox === 'empty') return false;
+    if (isLog(name, { logs: extraLogs, ignore })) return true;
+    if (SAFE_BREAK_OBSTACLES.has(name)) return true;
+    if (name.endsWith('_leaves')) return true;
+    if (name.endsWith('_sapling')) return true;
+    return false;
+  }
+
+  function findPathObstacle(bot, yaw, options = {}) {
+    if (!bot || !bot.entity || !bot.entity.position) return null;
+    const scanDistance = Math.max(0.5, Number(options.scanDistance) || 1.05);
+    const entries = mining.blocksAhead(bot, yaw, { scanDistance, lateral: [0] });
+    for (const entry of entries) {
+      const block = entry.block;
+      if (!block || !block.name) continue;
+      if (mining.isHazardBlock(block.name)) continue;
+      if (block.boundingBox === 'empty' || mining.isWalkableBlock(block)) continue;
+      return { block, position: entry.position };
+    }
+    return null;
+  }
 
   function schedule(fn, ms) {
     return setTimeout(() => fn(), ms);
@@ -454,7 +532,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
   }
 
   function busy() {
-    return working || phase === 'chop' || phase === 'evade';
+    return working || phase === 'chop' || phase === 'evade' || phase === 'obstacle';
   }
 
   function validLog(entry) {
@@ -554,9 +632,49 @@ function attachForaging(bot, config, logger, hooks = {}) {
     return false;
   }
 
+  function breakObstacle(obstacle, targetEntry) {
+    if (!obstacle || !obstacle.block) return;
+    const block = obstacle.block;
+    const target = block.position || obstacle.position;
+    phase = 'obstacle';
+    state = 'HANDLE_OBSTACLE';
+    nextActionAt = Date.now() + loopMs;
+    working = true;
+    Promise.resolve()
+      .then(() => bot.lookAt(target.offset(0.5, 0.5, 0.5), true))
+      .then(() => {
+        const current = bot.blockAt(target);
+        const airNames = new Set(['air', 'cave_air', 'void_air']);
+        if (!current || airNames.has(mining.normalizeName(current.name)) || current.boundingBox === 'empty') return false;
+        if (!canBreakObstacle(current)) return 'unbreakable';
+        if (bot.entity.position.distanceTo(target) > reach + 0.5) return 'far';
+        return Promise.resolve(bot.dig(block));
+      })
+      .then((result) => {
+        if (result === 'unbreakable' || result === 'far') {
+          if (targetEntry) skipLog(targetEntry);
+          else nextActionAt = Date.now() + Math.max(loopMs, 300);
+          return;
+        }
+        stats.lastActionAt = Date.now();
+        stats.lastError = null;
+        nextTreeScanAt = 0;
+      })
+      .catch((err) => {
+        report(`obstacle-${err.message}`, 'warn', `gagal menghancurkan penghalang ${block.name}: ${err.message}`);
+        if (targetEntry) skipLog(targetEntry, 800);
+        else nextActionAt = Date.now() + 800;
+      })
+      .finally(() => {
+        working = false;
+        if (phase === 'obstacle') phase = 'idle';
+      });
+  }
+
   function chop(entry) {
     const target = entry.block.position || entry.position;
     phase = 'chop';
+    state = 'CHOP';
     nextActionAt = Date.now() + loopMs;
     working = true;
     Promise.resolve()
@@ -580,6 +698,8 @@ function attachForaging(bot, config, logger, hooks = {}) {
         nextTreeScanAt = 0;
         logQueue = [];
         currentLog = null;
+        collectUntil = Date.now() + 2000;
+        state = 'COLLECT_ITEM';
         const now = Date.now();
         if (stats.logs === 1 || now - lastLogAt > 15000) {
           lastLogAt = now;
@@ -621,6 +741,11 @@ function attachForaging(bot, config, logger, hooks = {}) {
           }
         }
       } else {
+        const pathObstacle = findPathObstacle(bot, yaw, { scanDistance });
+        if (pathObstacle && canBreakObstacle(pathObstacle.block)) {
+          breakObstacle(pathObstacle, target);
+          return;
+        }
         const jumped = jumpOnce();
         if (!jumped && !jumpTimer && Date.now() >= nextJumpAt && bot.entity && bot.entity.onGround !== false) {
           if (target) {
@@ -768,6 +893,45 @@ function attachForaging(bot, config, logger, hooks = {}) {
             cycleLogs = 0;
             nextActionAt = Date.now() + betweenCycleMs;
           } else {
+            if (state === 'COLLECT_ITEM') {
+              if (Date.now() > collectUntil) {
+                state = 'SEARCH_TREE';
+                collectTarget = null;
+              } else {
+                const drop = listDrops(6)[0];
+                if (!drop) {
+                  state = 'SEARCH_TREE';
+                  collectTarget = null;
+                } else if (drop.distance < 1.2) {
+                  releaseControls();
+                  phase = 'collect';
+                  nextActionAt = Date.now() + loopMs;
+                  // biarkan pickup otomatis saat berjalan lewat
+                  const yaw = Math.atan2(
+                    -(drop.entity.position.x - bot.entity.position.x),
+                    drop.entity.position.z - bot.entity.position.z
+                  );
+                  void bot.look(yaw, 0, true);
+                  bot.setControlState('forward', true);
+                  if (controlTimer) clearTimeout(controlTimer);
+                  controlTimer = schedule(() => {
+                    controlTimer = null;
+                    releaseControls();
+                    if (phase === 'collect') phase = 'idle';
+                  }, controlTickMs);
+                  return;
+                } else {
+                  phase = 'collect';
+                  const yaw = Math.atan2(
+                    -(drop.entity.position.x - bot.entity.position.x),
+                    drop.entity.position.z - bot.entity.position.z
+                  );
+                  walk(yaw);
+                  return;
+                }
+              }
+            }
+
             const options = { scanDistance, reach, lateralScan, logs: extraLogs, ignore };
             const ahead = findLogTarget(bot, options);
             let entry = null;
@@ -787,6 +951,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
               }
             }
             if (!entry) {
+              state = 'SEARCH_TREE';
               const yaw = chooseWalkYaw(bot, null, { scanDistance, logs: extraLogs, ignore });
               if (yaw === null) {
                 releaseControls();
@@ -809,9 +974,23 @@ function attachForaging(bot, config, logger, hooks = {}) {
                 // Batang terlalu tinggi untuk dijangkau dari tanah: lanjut ke log lain.
                 skipLog(entry, undefined, 15000);
               } else {
+                state = 'MOVE_TO_TREE';
                 const yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
-                if (yaw === null) skipLog(entry);
-                else walk(yaw, entry);
+                if (yaw === null) {
+                  state = 'HANDLE_OBSTACLE';
+                  const desired = headingYaw(bot, entry);
+                  const obstacle = findPathObstacle(bot, desired, { scanDistance });
+                  if (obstacle && canBreakObstacle(obstacle.block)) {
+                    breakObstacle(obstacle, entry);
+                  } else if (obstacle) {
+                    report(`blocked-${obstacle.block.name}`, 'warn', `jalur ke ${entry.block.name} terhalang ${obstacle.block.name}, cari pohon lain`);
+                    skipLog(entry);
+                  } else {
+                    skipLog(entry);
+                  }
+                } else {
+                  walk(yaw, entry);
+                }
               }
             }
           }
@@ -868,6 +1047,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
       running: started,
       busy: busy(),
       phase,
+      state,
       axe: heldAxe || (lastAxe && lastAxe.name) || null,
       logs: stats.logs,
       logsFilter: extraLogs.length ? extraLogs : [...LOG_BLOCKS],
