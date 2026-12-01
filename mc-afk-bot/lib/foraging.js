@@ -35,8 +35,8 @@ const TOWARD_OFFSETS = [
   0, 0.3, -0.3, 0.6, -0.6, 1, -1, 1.5, -1.5,
   Math.PI / 2, -Math.PI / 2, Math.PI * 0.75, -Math.PI * 0.75, Math.PI
 ];
-const NEARBY_Y_OFFSETS = [-2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8];
-const WALK_STUCK_LIMIT = 3;
+const NEARBY_Y_OFFSETS = [-3, -2, -1, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12];
+const WALK_STUCK_LIMIT = 2;
 const JUMP_NEAR_DISTANCE = 0.7;
 
 function tokenMatches(value, token) {
@@ -327,8 +327,8 @@ function attachForaging(bot, config, logger, hooks = {}) {
   const treeScanMs = Math.max(100, duration(settings.treeScanMs, 500, 1));
   const unreachableRetryMs = Math.max(200, duration(settings.unreachableRetryMs, 5000, 1));
   const jumpWhenBlocked = settings.jumpWhenBlocked !== false;
-  const jumpCooldownMs = Math.max(200, duration(settings.jumpCooldownMs, 900, 1));
-  const jumpMs = Math.max(50, duration(settings.jumpMs, 250, 1));
+  const jumpCooldownMs = Math.max(200, duration(settings.jumpCooldownMs, 450, 1));
+  const jumpMs = Math.max(50, duration(settings.jumpMs, 320, 1));
   const controlTickMs = Math.max(stepMs, loopMs + 80);
   const controlEvadeMs = Math.max(evadeStepMs, loopMs + 80);
 
@@ -354,6 +354,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
   let controlTimer = null;
   let jumpTimer = null;
   let nextJumpAt = 0;
+  let lastJumpAt = 0;
   let nextActionAt = 0;
   let nextEquipAt = 0;
   let lastEquipAt = 0;
@@ -409,6 +410,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
     const now = Date.now();
     if (now < nextJumpAt) return false;
     nextJumpAt = now + jumpCooldownMs;
+    lastJumpAt = now;
     if (jumpTimer) {
       clearTimeout(jumpTimer);
       jumpTimer = null;
@@ -463,9 +465,10 @@ function attachForaging(bot, config, logger, hooks = {}) {
 
   // Log yang tidak bisa dicapai (misalnya batang terlalu tinggi atau tertutup
   // blok) ditunda dulu supaya bot tidak diam di tempatnya selamanya.
-  function skipLog(entry, delayMs) {
+  function skipLog(entry, delayMs, retryMs) {
     if (!entry || !entry.position) return;
-    skippedLogs.set(logKey(entry.position), Date.now() + unreachableRetryMs);
+    const retry = Math.max(unreachableRetryMs, Number(retryMs) || 0);
+    skippedLogs.set(logKey(entry.position), Date.now() + retry);
     stats.unreachable += 1;
     currentLog = null;
     walkStuck = 0;
@@ -617,13 +620,17 @@ function attachForaging(bot, config, logger, hooks = {}) {
             yaw = bot.entity.yaw + Math.PI;
           }
         }
-      } else if (target) {
-        skipLog(target);
-        return;
       } else {
-        yaw += Math.PI / 2;
-        if (mining.hazardAhead(bot, yaw, { scanDistance }) || !mining.safeStep(bot, yaw, { scanDistance })) {
-          yaw = bot.entity.yaw + Math.PI;
+        const jumped = jumpOnce();
+        if (!jumped && !jumpTimer && Date.now() >= nextJumpAt && bot.entity && bot.entity.onGround !== false) {
+          if (target) {
+            skipLog(target);
+            return;
+          }
+          yaw += Math.PI / 2;
+          if (mining.hazardAhead(bot, yaw, { scanDistance }) || !mining.safeStep(bot, yaw, { scanDistance })) {
+            yaw = bot.entity.yaw + Math.PI;
+          }
         }
       }
     } else if (obstacle) {
@@ -740,7 +747,16 @@ function attachForaging(bot, config, logger, hooks = {}) {
         if (phase !== 'idle') phase = 'idle';
         releaseControls();
       } else if (Date.now() >= nextActionAt && !working) {
-        if (phase === 'evade') {
+        const airborne = bot.entity.onGround === false
+          && !bot.entity.isInWater
+          && !bot.entity.isInLava
+          && !jumpTimer
+          && (Date.now() - lastJumpAt) > 900;
+        if (airborne) {
+          releaseControls();
+          if (phase !== 'idle') phase = 'idle';
+          nextActionAt = Date.now() + loopMs;
+        } else if (phase === 'evade') {
           stepEvade();
         } else {
           const hazard = mining.hazardAtFeet(bot) || mining.hazardAhead(bot, bot.entity.yaw, { scanDistance });
@@ -791,7 +807,7 @@ function attachForaging(bot, config, logger, hooks = {}) {
               const above = Math.floor(entry.position.y) - Math.floor(bot.entity.position.y);
               if (horizontal < 1.2 && above > 2) {
                 // Batang terlalu tinggi untuk dijangkau dari tanah: lanjut ke log lain.
-                skipLog(entry);
+                skipLog(entry, undefined, 15000);
               } else {
                 const yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
                 if (yaw === null) skipLog(entry);

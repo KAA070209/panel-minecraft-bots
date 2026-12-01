@@ -214,8 +214,8 @@ const DEFAULTS = {
     treeScanMs: 500,
     unreachableRetryMs: 5000,
     jumpWhenBlocked: true,
-    jumpCooldownMs: 900,
-    jumpMs: 250
+    jumpCooldownMs: 450,
+    jumpMs: 320
   },
   shop: {
     enabled: false,

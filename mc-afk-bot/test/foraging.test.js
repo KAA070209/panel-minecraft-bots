@@ -312,7 +312,7 @@ process.stdout.write('[foraging] config + boot stopall\n');
     MC_CONFIG_JSON: JSON.stringify({ foraging: { searchRadius: 99 } })
   });
   check('radius dibatasi maksimal 16', wide.foraging.searchRadius === 16, String(wide.foraging.searchRadius));
-  check('lompat aktif di default', defaults.foraging.jumpWhenBlocked === true && defaults.foraging.jumpCooldownMs === 900);
+  check('lompat aktif di default', defaults.foraging.jumpWhenBlocked === true && defaults.foraging.jumpCooldownMs === 450);
   const noJump = loadConfig([], {
     MC_NO_ENV_FILE: '1',
     MC_CONFIG_JSON: JSON.stringify({ foraging: { jumpWhenBlocked: false, jumpCooldownMs: 100, jumpMs: 10 } })
