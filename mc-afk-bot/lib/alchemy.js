@@ -116,6 +116,11 @@ function attachAlchemy(bot, config, logger, hooks = {}) {
       stats.lastActionAt = Date.now();
       log.info(`alchemy makan ${name} (tersisa ${countAlchemyFood(bot, items)} golden apple di inventory)`);
       nextAt = Date.now();
+      if (started && timer) {
+        clearTimeout(timer);
+        timer = setTimeout(loop, 0);
+        if (timer.unref) timer.unref();
+      }
     } catch (err) {
       stats.fails += 1;
       stats.lastError = err && err.message ? err.message : String(err);
