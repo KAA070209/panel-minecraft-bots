@@ -9,6 +9,7 @@ const { attachCombat } = require('./combat');
 const { attachArchery } = require('./archery');
 const { attachFarm } = require('./farm');
 const { attachFishing } = require('./fishing');
+const { attachAlchemy } = require('./alchemy');
 const { attachForaging } = require('./foraging');
 const { attachMining } = require('./mining');
 const { attachShop } = require('./shop');
@@ -23,7 +24,7 @@ const AFK_KICK_PATTERN = /afk|idle|inactive|terlalu lama|too long|spam/i;
 const DENIED_KICK_PATTERN = /denied from entering|wait a few minutes|sonar\.top|valoria protect|anti.?bot/i;
 const AUTH_KICK_PATTERN = /not logged into your minecraft account|failed to verify|invalid session|not registered|belum terdaftar|belum login|you must register/i;
 const ONLINE_MODE_KICK_PATTERN = /you are not logged into your minecraft account|failed to verify|invalid session|multiplayer.*not.*enabled|online.?mode/i;
-const FEATURE_KEYS = ['combat', 'archery', 'shop', 'fishing', 'farm', 'mining', 'foraging'];
+const FEATURE_KEYS = ['combat', 'archery', 'shop', 'fishing', 'farm', 'mining', 'foraging', 'alchemy'];
 
 // Saat boot (atau saat semua fitur sengaja dimatikan), agent dipasang dengan
 // enabled=false supaya tidak auto-start. Setelah reconnect, status ON/OFF terakhir
@@ -76,6 +77,7 @@ function createRunner({ config, logger, onStateChange }) {
     fishing: null,
     mining: null,
     foraging: null,
+    alchemy: null,
     deathBack: null,
     // startup.stopAll = true membuat semua fitur mati saat proses baru jalan.
     // Agent tetap dipasang supaya bisa dinyalakan lewat `forage on` dan teman-temannya.
@@ -183,6 +185,7 @@ function createRunner({ config, logger, onStateChange }) {
         state.fishing && state.fishing.stats.catches ? `mancing=${state.fishing.stats.catches}` : '',
         state.mining && state.mining.stats.blocks ? `mining=${state.mining.stats.blocks} hindar=${state.mining.stats.evasions}` : '',
         state.foraging && state.foraging.stats.logs ? `foraging=${state.foraging.stats.logs} kayu jalan=${state.foraging.stats.walks}` : '',
+        state.alchemy && state.alchemy.stats.eaten ? `alchemy=${state.alchemy.stats.eaten} gapple=${state.alchemy.stats.golden} egapple=${state.alchemy.stats.enchanted}` : '',
         state.shop && state.shop.stats.buys ? `beli=${state.shop.stats.buys} buang=${state.shop.stats.drops}` : ''
       ].filter(Boolean);
       logger.info(
@@ -241,6 +244,14 @@ function createRunner({ config, logger, onStateChange }) {
       // Foraging dan mining tidak boleh menyetir bot bersamaan.
       foragingBusy
     });
+    state.alchemy = attachAlchemy(state.bot, featureConfig, logger, {
+      combatBusy: () => Boolean(state.combat && state.combat.fighting),
+      archeryBusy: () => Boolean(state.archery && state.archery.active),
+      fishingBusy: () => Boolean(state.fishing && state.fishing.busy),
+      farmBusy: () => Boolean(state.farm && state.farm.harvesting),
+      miningBusy,
+      foragingBusy
+    });
     // Auto-/back bukan bagian dari FEATURE_KEYS: tetap jalan walau semua fitur
     // sengaja dimatikan lewat startup.stopAll.
     state.deathBack = attachDeathBack(state.bot, featureConfig, logger);
@@ -252,6 +263,7 @@ function createRunner({ config, logger, onStateChange }) {
     state.fishing.start();
     state.foraging.start();
     state.mining.start();
+    state.alchemy.start();
   }
 
   function teardown(reason) {
@@ -291,6 +303,10 @@ function createRunner({ config, logger, onStateChange }) {
     if (state.foraging) {
       state.foraging.stop();
       state.foraging = null;
+    }
+    if (state.alchemy) {
+      state.alchemy.stop();
+      state.alchemy = null;
     }
     if (state.deathBack) {
       state.deathBack.stop();
@@ -403,7 +419,9 @@ function createRunner({ config, logger, onStateChange }) {
         // ...juga bisa membatalkan bidikan sebelum kapak menebang log.
         foragingBusy: () => Boolean(state.foraging && state.foraging.busy()),
         // Putar kepala saat bow sedang ditarik membatalkan arah panah.
-        archeryBusy: () => Boolean(state.archery && state.archery.busy)
+        archeryBusy: () => Boolean(state.archery && state.archery.busy),
+        // Auto-alchemy mengelola golden apple sendiri; jangan rebutan dengan auto-eat.
+        alchemyActive: () => Boolean(state.alchemy && state.alchemy.enabled)
       });
       startFeatures();
       startHeartbeat();
@@ -632,8 +650,9 @@ function createRunner({ config, logger, onStateChange }) {
     const fishing = state.fishing ? { ...state.fishing.stats } : null;
     const mining = state.mining ? { ...state.mining.stats } : null;
     const foraging = state.foraging ? { ...state.foraging.stats } : null;
-    if (!behavior && !combat && !archery && !shop && !farm && !fishing && !mining && !foraging) return null;
-    return { ...(behavior || {}), combat, archery, shop, farm, fishing, mining, foraging };
+    const alchemy = state.alchemy ? { ...state.alchemy.stats } : null;
+    if (!behavior && !combat && !archery && !shop && !farm && !fishing && !mining && !foraging && !alchemy) return null;
+    return { ...(behavior || {}), combat, archery, shop, farm, fishing, mining, foraging, alchemy };
   }
 
   state.reconnect = reconnect;

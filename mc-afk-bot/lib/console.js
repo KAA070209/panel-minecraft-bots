@@ -36,7 +36,10 @@ const HELP = [
   '!forage [nama|all] [on|off]  status auto-foraging (tebang log pakai kapak)',
   '!forageon [nama|all]         nyalakan auto-foraging',
   '!forageoff [nama|all]        matikan auto-foraging',
-  '!stop [nama|all]             berhenti total (panen, pukul, panah, mancing, mining, foraging, gerak)',
+  '!alchemy [nama|all] [on|off]  makan golden apple sampai habis',
+  '!alchemyon [nama|all]         nyalakan auto-alchemy',
+  '!alchemyoff [nama|all]        matikan auto-alchemy',
+  '!stop [nama|all]             berhenti total (panen, pukul, panah, mancing, mining, foraging, alchemy, gerak)',
   '!say [nama] <pesan>          kirim chat',
   '!sayall <pesan>              chat ke semua bot',
   '!solve [nama] <soal>         jawab soal (tidak dikirim ke server)',
@@ -95,7 +98,8 @@ function attachConsole(ctx) {
             config.farm && config.farm.enabled ? 'farm' : null,
             config.fishing && config.fishing.enabled ? 'fishing' : null,
             config.mining && config.mining.enabled ? 'mining' : null,
-            config.foraging && config.foraging.enabled ? 'foraging' : null
+            config.foraging && config.foraging.enabled ? 'foraging' : null,
+            config.alchemy && config.alchemy.enabled ? 'alchemy' : null
           ].filter(Boolean);
           logger.plain(`fitur     : ${features.join(', ') || '-'}`);
           if (state.featuresStopped) logger.plain('boot      : stopall (fitur mati sampai dinyalakan manual)');
@@ -156,6 +160,11 @@ function attachConsole(ctx) {
           if (foragingStats) {
             logger.plain(`foraging    : ${foragingStats.logs} kayu ditebang, ${foragingStats.walks} langkah, ${foragingStats.evasions} kali hindar bahaya`);
             logger.plain(`kapak       : ${state.foraging.status().axe || 'tidak ada di inventory'}`);
+          }
+          const alchemyStats = state.alchemy && state.alchemy.stats;
+          if (alchemyStats) {
+            const remaining = state.alchemy.status ? state.alchemy.status().remaining : '-';
+            logger.plain(`alchemy     : ${alchemyStats.eaten} dimakan (golden=${alchemyStats.golden} enchanted=${alchemyStats.enchanted}), sisa=${remaining}`);
           }
           break;
         }
@@ -376,17 +385,21 @@ function attachConsole(ctx) {
           const aborted = farm ? farm.abortHarvest() : false;
           if (farm) farm.stop();
           if (combat) combat.stop();
+          if (state.archery) state.archery.stop();
           if (fishing) fishing.stop();
           if (state.mining) state.mining.stop();
           if (state.foraging) state.foraging.stop();
+          if (state.alchemy) state.alchemy.stop();
           const moved = manualStop(getBot());
           logger.success('berhenti total');
           logger.plain(`panen     : ${aborted ? 'siklus berjalan dibatalkan' : 'dimatikan'}`);
           logger.plain(`auto-panen : OFF`);
           logger.plain(`pukul mob : OFF (serangan=${combat ? combat.stats.attacks : 0} knock=${combat ? combat.stats.kills : 0})`);
+          logger.plain('auto-panah: OFF');
           logger.plain('mancing   : OFF');
           logger.plain('mining    : OFF');
           logger.plain('foraging  : OFF');
+          logger.plain('alchemy   : OFF');
           logger.plain(`gerakan   : ${moved ? 'dihentikan' : 'tidak ada gerakan berjalan'}`);
           break;
         }
@@ -481,6 +494,29 @@ function attachConsole(ctx) {
           logger.plain(`statistik   : kayu=${info.stats.logs} jalan=${info.stats.walks} hindar=${info.stats.evasions} gagal=${info.stats.chopFails}`);
           logger.plain(`filter kayu : ${info.logsFilter.length} jenis batang kayu`);
           if (info.stats.lastLog) logger.plain(`kayu terakhir: ${info.stats.lastLog}`);
+          if (info.stats.lastError) logger.warn(`error terakhir: ${info.stats.lastError}`);
+          break;
+        }
+
+        case 'alchemyon':
+        case 'alchemyoff':
+        case 'alchemy':
+        case 'gapple':
+        case 'goldenapple': {
+          const agent = state.alchemy;
+          if (!agent) {
+            logger.warn('fitur auto-alchemy belum siap');
+            break;
+          }
+          const cmd = name.toLowerCase();
+          const mode = cmd === 'alchemyon' ? 'on' : cmd === 'alchemyoff' ? 'off' : String(rest[0] || '').toLowerCase();
+          if (START_WORDS.has(mode)) agent.setEnabled(true);
+          else if (STOP_WORDS.has(mode)) agent.stop();
+          const info = agent.status();
+          logger.plain(`auto-alchemy : ${info.enabled ? 'ON' : 'OFF'}${info.busy ? '  <- sedang makan' : ''}`);
+          logger.plain(`sisa gapple  : ${info.remaining} (${(info.items || []).join(', ')})`);
+          logger.plain(`statistik    : makan=${info.stats.eaten} golden=${info.stats.golden} enchanted=${info.stats.enchanted} gagal=${info.stats.fails}`);
+          if (info.stats.lastItem) logger.plain(`terakhir     : ${info.stats.lastItem}`);
           if (info.stats.lastError) logger.warn(`error terakhir: ${info.stats.lastError}`);
           break;
         }

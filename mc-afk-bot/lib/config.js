@@ -91,6 +91,13 @@ const DEFAULTS = {
     backRetryCount: 2,
     backRetryIntervalMs: 1500
   },
+  alchemy: {
+    enabled: false,
+    loopMs: 250,
+    retryMs: 1000,
+    idleRetryMs: 1500,
+    items: ['golden_apple', 'enchanted_golden_apple']
+  },
   combat: {
     enabled: false,
     range: 12,
@@ -348,6 +355,7 @@ function fromEnv(env) {
     out.afk = { ...out.afk, minIntervalMs: interval, maxIntervalMs: interval };
   }
   if (env.MC_COMBAT) out.combat = { enabled: env.MC_COMBAT !== '0' && env.MC_COMBAT !== 'false' };
+  if (env.MC_ALCHEMY) out.alchemy = { enabled: env.MC_ALCHEMY !== '0' && env.MC_ALCHEMY !== 'false' };
   if (env.MC_ARCHERY) out.archery = { enabled: env.MC_ARCHERY !== '0' && env.MC_ARCHERY !== 'false' };
   if (env.MC_ARCHERY_RANGE) out.archery = { ...out.archery, range: Number(env.MC_ARCHERY_RANGE) };
   if (env.MC_ARCHERY_CHARGE_MS) out.archery = { ...out.archery, chargeMs: Number(env.MC_ARCHERY_CHARGE_MS) };
@@ -425,6 +433,10 @@ function fromArgs(args) {
   }
   if (args.noFile) out.logging = { file: null };
   if (args.combat) out.combat = { enabled: true };
+  if (args.alchemy !== undefined) {
+    out.alchemy = { enabled: args.alchemy !== false && args.alchemy !== 'false' && args.alchemy !== '0' };
+  }
+  if (args.noAlchemy || args['no-alchemy']) out.alchemy = { enabled: false };
   if (args.archery !== undefined) {
     out.archery = { enabled: args.archery !== false && args.archery !== 'false' && args.archery !== '0' };
   }
@@ -742,6 +754,17 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
   config.foraging.jumpWhenBlocked = config.foraging.jumpWhenBlocked !== false;
   config.foraging.jumpCooldownMs = Math.max(200, Number(config.foraging.jumpCooldownMs) || DEFAULTS.foraging.jumpCooldownMs);
   config.foraging.jumpMs = Math.max(50, Math.min(1000, Number(config.foraging.jumpMs) || DEFAULTS.foraging.jumpMs));
+
+  if (!config.alchemy || typeof config.alchemy !== 'object') config.alchemy = { ...DEFAULTS.alchemy };
+  config.alchemy.enabled = config.alchemy.enabled === true;
+  config.alchemy.loopMs = Math.max(100, Number(config.alchemy.loopMs) || DEFAULTS.alchemy.loopMs);
+  config.alchemy.retryMs = Math.max(200, Number(config.alchemy.retryMs) || DEFAULTS.alchemy.retryMs);
+  config.alchemy.idleRetryMs = Math.max(200, Number(config.alchemy.idleRetryMs) || DEFAULTS.alchemy.idleRetryMs);
+  if (!Array.isArray(config.alchemy.items)) config.alchemy.items = [...DEFAULTS.alchemy.items];
+  else config.alchemy.items = config.alchemy.items
+    .map((name) => String(name).trim().toLowerCase().replace(/[\s-]+/g, '_').replace(/^minecraft:/, ''))
+    .filter((name) => name.length > 0);
+  if (!config.alchemy.items.length) config.alchemy.items = [...DEFAULTS.alchemy.items];
 
   if (config.shop.mode !== 'command') config.shop.mode = 'gui';
   if (!Array.isArray(config.shop.items)) config.shop.items = [];

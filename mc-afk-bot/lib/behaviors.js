@@ -40,7 +40,8 @@ function foodScore(entry) {
   return { points, quality };
 }
 
-function findBestFood(bot) {
+function findBestFood(bot, opts = {}) {
+  const exclude = opts.exclude instanceof Set ? opts.exclude : null;
   let table = {};
   try {
     table = mcData(bot.version).foodsByName || {};
@@ -49,8 +50,10 @@ function findBestFood(bot) {
   }
   let best = null;
   for (const item of bot.inventory.items()) {
+    if (!item || item.count <= 0) continue;
+    if (exclude && exclude.has(item.name)) continue;
     const score = foodScore(table[item.name]);
-    if (!score || item.count <= 0) continue;
+    if (!score) continue;
     if (!best || score.points > best.points || (score.points === best.points && score.quality > best.quality)) {
       best = { item, points: score.points, quality: score.quality };
     }
@@ -140,6 +143,8 @@ function attachBehaviors(bot, config, logger, hooks = {}) {
   const miningBusy = typeof hooks.miningBusy === 'function' ? hooks.miningBusy : () => false;
   const foragingBusy = typeof hooks.foragingBusy === 'function' ? hooks.foragingBusy : () => false;
   const archeryBusy = typeof hooks.archeryBusy === 'function' ? hooks.archeryBusy : () => false;
+  const alchemyActiveHook = typeof hooks.alchemyActive === 'function' ? hooks.alchemyActive : () => false;
+  const ALCHEMY_FOODS_EXCLUDE = new Set(['golden_apple', 'enchanted_golden_apple']);
   function miningActive() {
     try {
       return miningBusy() === true;
@@ -171,6 +176,13 @@ function attachBehaviors(bot, config, logger, hooks = {}) {
   function archeryActive() {
     try {
       return archeryBusy() === true;
+    } catch {
+      return false;
+    }
+  }
+  function alchemyActive() {
+    try {
+      return alchemyActiveHook() === true;
     } catch {
       return false;
     }
@@ -282,7 +294,7 @@ function attachBehaviors(bot, config, logger, hooks = {}) {
     const hungry = typeof bot.food === 'number' && bot.food < config.survival.eatBelowFood;
     const hurt = typeof health === 'number' && health < config.survival.eatBelowHealth;
     if (!hungry && !hurt) return;
-    const best = findBestFood(bot);
+    const best = findBestFood(bot, alchemyActive() ? { exclude: ALCHEMY_FOODS_EXCLUDE } : undefined);
     if (!best) {
       if (stats.idleActions % 10 === 0) logger.debug(`lapar (food=${bot.food}, health=${health}) tapi tidak ada makanan`);
       return;

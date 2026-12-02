@@ -30,7 +30,8 @@ const COMMANDS = [
   { name: 'fish', aliases: ['fishing', 'mancing', 'pancing'], usage: 'fish [nama|all] [on|off]', summary: 'status/nyalakan auto-mancing', target: 'optional' },
   { name: 'mine', aliases: ['mining', 'gali', 'tambang', 'automine'], usage: 'mine [nama|all] [on|off]', summary: 'status/nyalakan auto-mining blok di depan', target: 'optional' },
   { name: 'forage', aliases: ['foraging', 'kayu', 'tebang', 'wood', 'chop'], usage: 'forage [nama|all] [on|off]', summary: 'status/nyalakan auto-foraging: cari kapak, tebang log', target: 'optional' },
-  { name: 'stop', aliases: ['stopall'], usage: 'stop [nama|all]', summary: 'berhenti total: panen, pukul, panah, mancing, mining, foraging, gerak', target: 'optional' },
+  { name: 'alchemy', aliases: ['gapple', 'goldenapple', 'alch'], usage: 'alchemy [nama|all] [on|off]', summary: 'makan golden apple/enchanted golden apple sampai habis', target: 'optional' },
+  { name: 'stop', aliases: ['stopall'], usage: 'stop [nama|all]', summary: 'berhenti total: panen, pukul, panah, mancing, mining, foraging, alchemy, gerak', target: 'optional' },
   { name: 'say', aliases: ['chat', 'tell', 'sayall'], usage: 'say [nama|all] <pesan>', summary: 'kirim chat ke server', target: 'optional', broadcast: true },
   { name: 'solve', aliases: ['jawab'], usage: 'solve [nama] <pertanyaan>', summary: 'jawab soal lewat solver/AI (tidak kirim ke server)', target: 'optional', broadcast: true },
   { name: 'restart', aliases: ['reconnect'], usage: 'restart [nama|all]', summary: 'keluar lalu sambung ulang', target: 'optional' },
@@ -210,6 +211,11 @@ function statsLines(target) {
       `kapak       : ${state.foraging.status().axe || 'tidak ada di inventory'}`
     );
   }
+  if (state && state.alchemy) {
+    const a = state.alchemy.stats;
+    const remaining = state.alchemy.status ? state.alchemy.status().remaining : '-';
+    lines.push(`alchemy     : ${state.alchemy.enabled ? 'ON' : 'OFF'} | makan=${a.eaten} golden=${a.golden} enchanted=${a.enchanted} | sisa=${remaining}`);
+  }
   if (!lines.length) return fail('belum ada aksi yang tercatat');
   return ok(lines);
 }
@@ -330,6 +336,22 @@ function foragingLines(target, mode) {
   return ok(lines);
 }
 
+function alchemyLines(target, mode) {
+  const alchemy = target.runner && target.runner.state.alchemy;
+  if (!alchemy) return fail('fitur auto-alchemy belum siap');
+  if (START_WORDS.has(mode)) alchemy.setEnabled(true);
+  else if (STOP_WORDS.has(mode)) alchemy.stop();
+  const info = alchemy.status();
+  const lines = [
+    `auto-alchemy : ${info.enabled ? 'ON' : 'OFF'}${info.busy ? '  <- sedang makan' : ''}`,
+    `sisa gapple  : ${info.remaining} (${(info.items || []).join(', ')})`,
+    `statistik    : makan=${info.stats.eaten} golden=${info.stats.golden} enchanted=${info.stats.enchanted} gagal=${info.stats.fails}`
+  ];
+  if (info.stats.lastItem) lines.push(`terakhir     : ${info.stats.lastItem}`);
+  if (info.stats.lastError) lines.push(`error       : ${info.stats.lastError}`);
+  return ok(lines);
+}
+
 function harvestLines(target, mode) {
   const farm = target.runner && target.runner.state.farm;
   if (!farm) return fail('fitur panen belum siap');
@@ -365,6 +387,7 @@ function stopLines(target) {
   if (state && state.fishing) state.fishing.stop();
   if (state && state.mining) state.mining.stop();
   if (state && state.foraging) state.foraging.stop();
+  if (state && state.alchemy) state.alchemy.stop();
   const moved = manualStop(state ? state.bot : null);
   return ok([
     `panen      : ${aborted ? 'siklus berjalan dibatalkan' : 'dimatikan'}`,
@@ -374,6 +397,7 @@ function stopLines(target) {
     'auto-mancing: OFF',
     'auto-mining : OFF',
     'auto-foraging: OFF',
+    'auto-alchemy: OFF',
     `gerakan    : ${moved ? 'dihentikan' : 'tidak ada gerakan berjalan'}`
   ]);
 }
@@ -492,6 +516,9 @@ async function runTarget(target, spec, args) {
 
     case 'forage':
       return foragingLines(target, String(args[0] || '').toLowerCase());
+
+    case 'alchemy':
+      return alchemyLines(target, String(args[0] || '').toLowerCase());
 
     case 'stop':
       return stopLines(target);
