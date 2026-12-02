@@ -212,7 +212,7 @@ async function ensureBedrockProtocol(botWorkerDir: string): Promise<void> {
     console.log('[worker] bedrock-protocol belum terpasang, menjalankan npm install...');
     await new Promise<void>((resolve, reject) => {
       const npmCmd = process.platform === 'win32' ? 'npm.cmd' : 'npm';
-      const child = spawn(npmCmd, ['install', '--omit=dev', '--ignore-scripts'], {
+      const child = spawn(npmCmd, ['install', '--omit=dev'], {
         cwd: botWorkerDir,
         stdio: ['ignore', 'pipe', 'pipe'],
         env: process.env
@@ -226,10 +226,15 @@ async function ensureBedrockProtocol(botWorkerDir: string): Promise<void> {
         else reject(new Error(`npm install gagal (kode ${code})${output ? `: ${output.slice(-500)}` : ''}`));
       });
     });
-    if (!fs.existsSync(marker)) {
-      throw new Error('bedrock-protocol masih belum ditemukan setelah npm install');
+    try {
+      if (!fs.existsSync(marker)) {
+        throw new Error('bedrock-protocol masih belum ditemukan setelah npm install');
+      }
+      console.log('[worker] bedrock-protocol berhasil dipasang.');
+    } catch (error) {
+      console.error('[worker] gagal memasang bedrock-protocol:', (error as Error).message);
+      throw error;
     }
-    console.log('[worker] bedrock-protocol berhasil dipasang.');
   })().finally(() => {
     bedrockInstallPromise = null;
   });
