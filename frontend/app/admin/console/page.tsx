@@ -8,7 +8,7 @@ import type { Bot } from '@/lib/types';
 import { formatTime } from '@/lib/utils';
 import { Button, Card, DashboardHeader, PageLoader, StatusBadge } from '@/components/ui';
 
-const QUICK_COMMANDS = ['say Halo semua', 'status', 'pos', 'stop', 'farm', 'fish'];
+const QUICK_COMMANDS = ['say Halo semua', 'status', 'pos', 'stop', 'farm', 'fish', 'alchemy on'];
 
 interface BroadcastResultItem {
   botId: string;

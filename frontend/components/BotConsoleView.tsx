@@ -23,7 +23,7 @@ import { formatDate, formatTime, logTone } from '@/lib/utils';
 import { Button, Card, DashboardHeader, PageLoader, StatusBadge } from '@/components/ui';
 import { useBotEvents } from '@/components/useBotEvents';
 
-const QUICK_COMMANDS = ['status', 'pos', 'inv', 'farm', 'fish', 'say Halo dari panel'];
+const QUICK_COMMANDS = ['status', 'pos', 'inv', 'farm', 'fish', 'alchemy on', 'say Halo dari panel'];
 
 const BOT_COMMANDS = [
   { cmd: '!help', desc: 'daftar perintah' },
@@ -55,7 +55,10 @@ const BOT_COMMANDS = [
   { cmd: '!forage [nama|all] [on|off]', desc: 'status auto-foraging (tebang log pakai kapak)' },
   { cmd: '!forageon [nama|all]', desc: 'nyalakan auto-foraging' },
   { cmd: '!forageoff [nama|all]', desc: 'matikan auto-foraging' },
-  { cmd: '!stop [nama|all]', desc: 'berhenti total (panen, pukul, panah, mancing, mining, foraging, gerak)' },
+  { cmd: '!alchemy [nama|all] [on|off]', desc: 'makan golden apple sampai habis' },
+  { cmd: '!alchemyon [nama|all]', desc: 'nyalakan auto-alchemy' },
+  { cmd: '!alchemyoff [nama|all]', desc: 'matikan auto-alchemy' },
+  { cmd: '!stop [nama|all]', desc: 'berhenti total (panen, pukul, panah, mancing, mining, foraging, alchemy, gerak)' },
   { cmd: '!say [nama] <pesan>', desc: 'kirim chat' },
   { cmd: '!sayall <pesan>', desc: 'chat ke semua bot' },
   { cmd: '!solve [nama] <soal>', desc: 'jawab soal (tidak dikirim ke server)' },
