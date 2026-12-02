@@ -75,7 +75,21 @@ function attachAlchemy(bot, config, logger, hooks = {}) {
   let started = false;
   let working = false;
   let timer = null;
-  let nextAt = 0;
+
+  function clearTimer() {
+    if (timer) clearTimeout(timer);
+    timer = null;
+  }
+
+  function schedule(ms) {
+    clearTimer();
+    if (!started) return;
+    timer = setTimeout(() => {
+      timer = null;
+      void consumeOnce();
+    }, Math.max(0, ms));
+    if (timer.unref) timer.unref();
+  }
 
   function yielding() {
     try {
@@ -91,19 +105,24 @@ function attachAlchemy(bot, config, logger, hooks = {}) {
   }
 
   async function consumeOnce() {
-    if (working || !started || !bot || !bot.entity) return;
+    if (!started || !bot || !bot.entity) return;
+    if (working) {
+      schedule(loopMs);
+      return;
+    }
     if (yielding()) {
-      nextAt = Date.now() + loopMs;
+      schedule(loopMs);
       return;
     }
     const item = available();
     if (!item) {
       stats.lastItem = null;
-      nextAt = Date.now() + idleRetryMs;
+      schedule(idleRetryMs);
       return;
     }
 
     working = true;
+    let nextDelay = retryMs;
     try {
       await bot.equip(item, 'hand');
       await bot.consume();
@@ -115,46 +134,30 @@ function attachAlchemy(bot, config, logger, hooks = {}) {
       stats.lastError = null;
       stats.lastActionAt = Date.now();
       log.info(`alchemy makan ${name} (tersisa ${countAlchemyFood(bot, items)} golden apple di inventory)`);
-      nextAt = Date.now();
-      if (started && timer) {
-        clearTimeout(timer);
-        timer = setTimeout(loop, 0);
-        if (timer.unref) timer.unref();
-      }
+      nextDelay = 0;
     } catch (err) {
       stats.fails += 1;
       stats.lastError = err && err.message ? err.message : String(err);
       log.debug(`alchemy gagal makan: ${stats.lastError}`);
-      nextAt = Date.now() + retryMs;
+      nextDelay = retryMs;
     } finally {
       working = false;
+      if (started) schedule(nextDelay);
     }
-  }
-
-  function loop() {
-    if (!started) return;
-    if (Date.now() >= nextAt) {
-      nextAt = Date.now() + loopMs;
-      void consumeOnce();
-    }
-    timer = setTimeout(loop, loopMs);
-    if (timer.unref) timer.unref();
   }
 
   function start(force) {
     if (started) return;
     if (settings.enabled !== true && !force) return;
     started = true;
-    nextAt = Date.now();
     log.info('auto-alchemy aktif: makan golden apple sampai habis, cek inventory otomatis');
-    loop();
+    schedule(0);
   }
 
   function stop() {
     started = false;
     working = false;
-    if (timer) clearTimeout(timer);
-    timer = null;
+    clearTimer();
   }
 
   function status() {
