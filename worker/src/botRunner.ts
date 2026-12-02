@@ -215,7 +215,13 @@ async function ensureBedrockProtocol(botWorkerDir: string): Promise<void> {
       const child = spawn(npmCmd, ['install', '--omit=dev'], {
         cwd: botWorkerDir,
         stdio: ['ignore', 'pipe', 'pipe'],
-        env: process.env
+        env: {
+          ...process.env,
+          // raknet-native adalah dependency bedrock-protocol tapi kita pakai
+          // raknetBackend jsp-raknet; lewati build native agar install tidak
+          // gagal di environment tanpa toolchain C++.
+          SKIP_BUILD: '1'
+        }
       });
       let output = '';
       child.stdout.on('data', (chunk: Buffer) => { output += chunk.toString('utf8'); });
