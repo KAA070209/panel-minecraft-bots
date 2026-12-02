@@ -301,6 +301,7 @@ export async function startBot(cfg: BotConfig) {
       backRetryCount: 2,
       backRetryIntervalMs: 1500
     },
+    bedrock: { connectTimeoutMs: 30000, skipPing: true },
     join: { spawnTimeoutMs: 90000, autoJoin: true, autoReconnect: true },
     reconnect: { baseMs: 6000, maxMs: 180000, factor: 1.8, jitter: 0.3, maxAttempts: 0 },
     logging: { level: 'info', file: null, color: false, logChat: true },

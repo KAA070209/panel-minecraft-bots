@@ -74,6 +74,8 @@ check('username forwarded', client.options.username === 'BedrockBot');
 check('bedrock port used', client.options.port === 19132);
 check('bedrock version forwarded', client.options.version === '1.21.130');
 check('native raknet avoided', client.options.raknetBackend === 'jsp-raknet');
+check('skipPing defaults true to avoid 1s ad-ping timeout', client.options.skipPing === true);
+check('connectTimeout default forwarded', client.options.connectTimeout === 30000);
 
 client.emit('join');
 check('join sets online', runner.state.status === 'online');
@@ -111,6 +113,23 @@ broken.connect();
 boom = broken.state;
 check('factory error becomes fatal', boom.status === 'fatal' || boom.status === 'reconnecting');
 broken.shutdown('selesai');
+
+let customClient = null;
+const custom = createBedrockRunner({
+  config: {
+    ...config,
+    bedrock: { connectTimeoutMs: 25000, skipPing: false }
+  },
+  logger: makeLogger([]),
+  clientFactory: (options) => {
+    customClient = new FakeClient(options);
+    return customClient;
+  }
+});
+custom.connect();
+check('custom connectTimeout forwarded', customClient.options.connectTimeout === 25000);
+check('custom skipPing forwarded', customClient.options.skipPing === false);
+custom.shutdown('selesai');
 
 const failed = results.filter((result) => !result.ok);
 process.stdout.write(`\n${results.length - failed.length}/${results.length} bedrock spike tests lulus\n`);

@@ -21,6 +21,7 @@ const DEFAULTS = {
   edition: 'java',
   version: null,
   proxy: { enabled: false, type: 'socks5', host: null, port: null, username: null, password: null },
+  bedrock: { connectTimeoutMs: 30000, skipPing: true },
   join: { spawnTimeoutMs: 90000, autoJoin: true, autoReconnect: true },
   // Saat proses baru dinyalakan, semua fitur dimatikan dulu (stopall). Bot baru
   // bertindak setelah diaktifkan manual, misalnya lewat perintah `forage on`.
@@ -329,6 +330,15 @@ function fromEnv(env) {
   if (env.MC_USERNAME) out.account = { ...out.account, username: env.MC_USERNAME };
   if (env.MC_EDITION) out.edition = env.MC_EDITION;
   if (env.MC_VERSION) out.version = env.MC_VERSION;
+  if (env.MC_BEDROCK_CONNECT_TIMEOUT_MS) {
+    out.bedrock = { ...out.bedrock, connectTimeoutMs: Number(env.MC_BEDROCK_CONNECT_TIMEOUT_MS) };
+  }
+  if (env.MC_BEDROCK_SKIP_PING) {
+    out.bedrock = {
+      ...out.bedrock,
+      skipPing: env.MC_BEDROCK_SKIP_PING !== '0' && env.MC_BEDROCK_SKIP_PING !== 'false'
+    };
+  }
   if (env.MC_REGISTER_MODE) out.register = { mode: env.MC_REGISTER_MODE };
   if (env.MC_REGISTER_PASSWORD) out.register = { ...out.register, password: env.MC_REGISTER_PASSWORD };
   if (env.MC_NO_REGISTER) out.register = { enabled: false };
@@ -535,6 +545,14 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
     && config.startup.stopAll !== '0'
     && config.startup.stopAll !== 'false';
   config.join.spawnTimeoutMs = Number(config.join.spawnTimeoutMs);
+  if (!config.bedrock || typeof config.bedrock !== 'object') config.bedrock = { ...DEFAULTS.bedrock };
+  config.bedrock.connectTimeoutMs = Math.min(
+    120000,
+    Math.max(1000, Number(config.bedrock.connectTimeoutMs) || DEFAULTS.bedrock.connectTimeoutMs)
+  );
+  config.bedrock.skipPing = config.bedrock.skipPing !== false
+    && config.bedrock.skipPing !== '0'
+    && config.bedrock.skipPing !== 'false';
   if (!config.survival || typeof config.survival !== 'object') config.survival = { ...DEFAULTS.survival };
   config.survival = { ...DEFAULTS.survival, ...config.survival };
   config.survival.backOnDeath = config.survival.backOnDeath !== false

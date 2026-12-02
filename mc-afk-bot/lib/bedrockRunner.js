@@ -94,6 +94,11 @@ function createBedrockRunner({ config, logger, clientFactory = defaultClientFact
 
     let client;
     try {
+      const bedrockConfig = config.bedrock && typeof config.bedrock === 'object' ? config.bedrock : {};
+      const connectTimeoutMs = Math.max(1000, Number(bedrockConfig.connectTimeoutMs) || 30000);
+      // Default skipPing=true: createClient's advertisement ping uses a hardcoded 1s
+      // timeout and can fail on slow/unstable connections before the real handshake.
+      const skipPing = bedrockConfig.skipPing !== false && bedrockConfig.skipPing !== '0' && bedrockConfig.skipPing !== 'false';
       client = clientFactory({
         host: config.server.host,
         port: Number(config.server.port) || 19132,
@@ -102,6 +107,8 @@ function createBedrockRunner({ config, logger, clientFactory = defaultClientFact
         offline: config.edition === 'bedrock' ? false : config.authMode === 'offline',
         ...(config.version ? { version: String(config.version) } : {}),
         raknetBackend: 'jsp-raknet',
+        connectTimeout: connectTimeoutMs,
+        skipPing,
         conLog: null
       });
     } catch (error) {
