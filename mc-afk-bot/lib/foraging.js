@@ -101,7 +101,11 @@ function isLog(blockOrName, options = {}) {
 // batang kayu yang dikembalikan; blok lain dilewati supaya bot terus jalan.
 function findLogTarget(bot, options = {}) {
   if (!bot || !bot.entity) return null;
-  const yaw = Number.isFinite(options.yaw) ? options.yaw : bot.entity.yaw;
+  // Gunakan yaw dari options jika valid, lain gunakan yaw bot tapi pastikan valid.
+  // Jika bot.entity.yaw adalah NaN/undefined, gunakan yaw 0 sebagai fallback supaya
+  // bot tetap bisa menemukan log di depan meskipun yaw belum stabil.
+  let yaw = Number.isFinite(options.yaw) ? options.yaw : bot.entity.yaw;
+  if (!Number.isFinite(yaw)) yaw = 0;
   const scanDistance = Math.max(0.5, Number(options.scanDistance) || 1.05);
   const reach = Math.max(1, Number(options.reach) || 3.2);
   const lateral = options.lateralScan === false ? [0] : [-0.5, 0, 0.5];
@@ -165,6 +169,8 @@ function findNearbyLogs(bot, options = {}) {
 // blok yang bisa dilompati, izinkan yaw itu supaya walk() bisa melompat.
 function chooseYawToward(bot, target, options = {}) {
   if (!bot || !bot.entity || !target || !target.position) return null;
+  // Pastikan bot.entity.yaw valid, lain gunakan 0 sebagai fallback
+  if (!Number.isFinite(bot.entity.yaw)) bot.entity.yaw = 0;
   const position = bot.entity.position;
   const scanDistance = Math.max(0.5, Number(options.scanDistance) || 1.05);
   const jumpOpts = { scanDistance, logs: options.logs, ignore: options.ignore };
@@ -951,16 +957,25 @@ function attachForaging(bot, config, logger, hooks = {}) {
               }
             }
             if (!entry) {
-              state = 'SEARCH_TREE';
-              const yaw = chooseWalkYaw(bot, null, { scanDistance, logs: extraLogs, ignore });
-              if (yaw === null) {
-                releaseControls();
-                phase = 'idle';
-                const turn = bot.entity.yaw + Math.PI / 2;
-                try { void bot.look(turn, 0, true); } catch { /* ignore */ }
-                nextActionAt = Date.now() + Math.max(loopMs, 400);
+              // Coba scan trees dulu sebelum dianggap stuck
+              scanTrees();
+              const freshEntry = nextTreeLog();
+              if (freshEntry) {
+                entry = freshEntry;
               } else {
-                walk(yaw);
+                state = 'SEARCH_TREE';
+                // Pastikan yaw valid sebelum mencari arah jalan
+                if (!Number.isFinite(bot.entity.yaw)) bot.entity.yaw = 0;
+                const yaw = chooseWalkYaw(bot, null, { scanDistance, logs: extraLogs, ignore });
+                if (yaw === null) {
+                  releaseControls();
+                  phase = 'idle';
+                  const turn = bot.entity.yaw + Math.PI / 2;
+                  try { void bot.look(turn, 0, true); } catch { /* ignore */ }
+                  nextActionAt = Date.now() + Math.max(loopMs, 400);
+                } else {
+                  walk(yaw);
+                }
               }
             } else if (bot.entity.position.distanceTo(entry.position) <= reach + 0.5) {
               chop({ block: bot.blockAt(entry.position), position: entry.position });
@@ -975,21 +990,39 @@ function attachForaging(bot, config, logger, hooks = {}) {
                 skipLog(entry, undefined, 15000);
               } else {
                 state = 'MOVE_TO_TREE';
-                const yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
-                if (yaw === null) {
-                  state = 'HANDLE_OBSTACLE';
-                  const desired = headingYaw(bot, entry);
-                  const obstacle = findPathObstacle(bot, desired, { scanDistance });
-                  if (obstacle && canBreakObstacle(obstacle.block)) {
-                    breakObstacle(obstacle, entry);
-                  } else if (obstacle) {
-                    report(`blocked-${obstacle.block.name}`, 'warn', `jalur ke ${entry.block.name} terhalang ${obstacle.block.name}, cari pohon lain`);
-                    skipLog(entry);
-                  } else {
-                    skipLog(entry);
-                  }
+                // Pastikan entry position valid
+                if (!entry.position || !Number.isFinite(entry.position.x) || !Number.isFinite(entry.position.z)) {
+                  skipLog(entry);
                 } else {
-                  walk(yaw, entry);
+                  const yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
+                  if (yaw === null) {
+                    // Coba langsung menghadap ke arah target dan coba lompat
+                    state = 'HANDLE_OBSTACLE';
+                    const desired = headingYaw(bot, entry);
+                    const obstacle = findPathObstacle(bot, desired, { scanDistance });
+                    if (obstacle && canBreakObstacle(obstacle.block)) {
+                      breakObstacle(obstacle, entry);
+                    } else if (obstacle) {
+                      report(`blocked-${obstacle.block.name}`, 'warn', `jalur ke ${entry.block.name} terhalang ${obstacle.block.name}, cari pohon lain`);
+                      skipLog(entry);
+                    } else {
+                      // Tidak ada rintangan terdeteksi, coba langkah sederhana: tetap maju
+                      // dengan yaw yang diprediksi ke arah pohon
+                      const predictedYaw = Math.atan2(
+                        -(Math.floor(entry.position.x) + 0.5 - bot.entity.position.x),
+                        Math.floor(entry.position.z) + 0.5 - bot.entity.position.z
+                      );
+                      if (!mining.hazardAhead(bot, predictedYaw, { scanDistance })) {
+                        yaw = predictedYaw;
+                      } else {
+                        skipLog(entry);
+                        return; // Keluar dari tick, coba lagi nanti
+                      }
+                    }
+                  }
+                  if (yaw !== null) {
+                    walk(yaw, entry);
+                  }
                 }
               }
             }
