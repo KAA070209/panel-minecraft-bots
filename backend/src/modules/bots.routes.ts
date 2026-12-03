@@ -31,6 +31,14 @@ export function createBotRoutes(manager: BotManager): Router {
   );
 
   router.post(
+    '/command-all',
+    asyncHandler(async (req: AuthedRequest, res) => {
+      const input = parseBody(commandSchema, req.body);
+      res.json(await manager.commandAll(input.line, req.user!.id));
+    })
+  );
+
+  router.post(
     '/',
     asyncHandler(async (req: AuthedRequest, res) => {
       const input = parseBody(botSchema, req.body);

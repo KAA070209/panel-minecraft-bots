@@ -278,8 +278,8 @@ export class BotManager {
     return result;
   }
 
-  async commandAll(line: string) {
-    const bots = await store.listBots();
+  async commandAll(line: string, userId?: string) {
+    const bots = await store.listBots(userId);
     const commandable: BotStatus[] = ['STARTING', 'ONLINE', 'RESTARTING', 'RECOVERING', 'DISCONNECTED'];
     const settled = await Promise.allSettled(
       bots.map(async (bot) => {
@@ -294,7 +294,7 @@ export class BotManager {
           };
         }
         try {
-          const result = await this.command(bot.id, line);
+          const result = await this.command(bot.id, line, userId);
           return {
             botId: bot.id,
             botName: bot.name,
