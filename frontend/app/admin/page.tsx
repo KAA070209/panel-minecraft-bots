@@ -431,14 +431,14 @@ export default function AdminPage() {
 
       {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
         <StatCard label="Total pengguna" value={overview.totalUsers} icon={Users} tone="sky" hint={`${overview.activeUsers} aktif`} />
         <StatCard label="Total bot" value={overview.totalBots} icon={Bot} tone="violet" hint={`${overview.onlineBots} online`} />
         <StatCard label="Worker" value={overview.workers} icon={Server} tone="emerald" hint="Local process worker" />
         <StatCard label="Beban sistem" value={`${Math.round(overview.cpuUsage)}%`} icon={Cpu} tone="amber" hint={`RAM ${Math.round(overview.ramUsage)}%`} />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
         <Card className="smooth-card overflow-hidden">
           <div className="border-b border-white/10 px-5 py-4">
             <h2 className="font-semibold text-white">Semua pengguna</h2>
@@ -533,7 +533,7 @@ export default function AdminPage() {
           )}
         </Card>
 
-        <div className="space-y-5">
+        <div className="min-w-0 space-y-5">
           <Card className="smooth-card p-5">
             <div className="flex items-center justify-between gap-3">
               <h2 className="font-semibold text-white">Worker</h2>
@@ -639,10 +639,10 @@ export default function AdminPage() {
           </Button>
         </div>
 
-        <div className="grid gap-5 p-5 lg:grid-cols-2">
+        <div className="grid grid-cols-1 gap-5 p-5 lg:grid-cols-2">
           <form onSubmit={(event) => void addProxy(event)} className="space-y-3 rounded-xl border border-white/10 bg-white/[0.02] p-4">
             <p className="text-sm font-medium text-white">Tambah proxy</p>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Tipe">
                 <Select value={proxyType} onChange={(e) => setProxyType(e.target.value as 'socks4' | 'socks5')}>
                   <option value="socks5">SOCKS5</option>
@@ -656,7 +656,7 @@ export default function AdminPage() {
             <Field label="Host">
               <Input value={proxyHost} onChange={(e) => setProxyHost(e.target.value)} placeholder="1.2.3.4 atau proxy.example.com" required />
             </Field>
-            <div className="grid gap-3 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
               <Field label="Username (opsional)">
                 <Input value={proxyUsername} onChange={(e) => setProxyUsername(e.target.value)} />
               </Field>
@@ -870,7 +870,7 @@ export default function AdminPage() {
               </Select>
             </Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Tipe proxy">
                 <Select value={editProxyType} onChange={(event) => setEditProxyType(event.target.value as 'socks4' | 'socks5')} disabled={!editProxyEnabled}>
                   <option value="socks5">SOCKS5</option>
@@ -886,7 +886,7 @@ export default function AdminPage() {
               <Input value={editProxyHost} onChange={(event) => setEditProxyHost(event.target.value)} placeholder="proxy.example.com" disabled={!editProxyEnabled} />
             </Field>
 
-            <div className="grid gap-4 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
               <Field label="Username proxy (opsional)">
                 <Input value={editProxyUsername} onChange={(event) => setEditProxyUsername(event.target.value)} placeholder="username" disabled={!editProxyEnabled} />
               </Field>

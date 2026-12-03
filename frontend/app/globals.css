@@ -37,9 +37,11 @@ body {
 }
 
 /* Grid child tidak memaksa track melebihi container (responsif mobile).
-   :where() spesifisitas nol agar class min-w-* eksplisit tetap menang. */
-:where(.grid) > * {
-  min-width: 0;
+   @layer base + :where() agar class min-w-* eksplisit tetap menang. */
+@layer base {
+  :where(.grid) > * {
+    min-width: 0;
+  }
 }
 
 /* Tekanan tap lebih responsif & tanpa kedipan highlight bawaan. */
@@ -60,10 +62,6 @@ video,
 canvas,
 iframe {
   max-width: 100%;
-}
-
-img {
-  height: auto;
 }
 
 /* iOS/Android tidak auto-zoom saat field di-fokus pada layar kecil. */

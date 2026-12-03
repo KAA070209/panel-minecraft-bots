@@ -185,7 +185,7 @@ export default function BotsBroadcastConsolePage() {
         </div>
       ) : null}
 
-      <div className="grid gap-5 xl:grid-cols-[1.5fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.5fr_1fr]">
         <Card className="smooth-card overflow-hidden">
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <div className="flex items-center gap-2 text-sm font-medium text-white">
