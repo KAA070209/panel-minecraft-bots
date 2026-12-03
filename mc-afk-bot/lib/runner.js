@@ -16,6 +16,7 @@ const { attachShop } = require('./shop');
 const { createRegisterAgent } = require('./register');
 const { createChatGameAgent } = require('./chatgame');
 const { attachDeathBack } = require('./deathback');
+const { attachServerRejoin } = require('./rejoin');
 const { formatDuration } = require('./logger');
 
 const AFK_KICK_PATTERN = /afk|idle|inactive|terlalu lama|too long|spam/i;
@@ -79,6 +80,7 @@ function createRunner({ config, logger, onStateChange }) {
     foraging: null,
     alchemy: null,
     deathBack: null,
+    serverRejoin: null,
     // startup.stopAll = true membuat semua fitur mati saat proses baru jalan.
     // Agent tetap dipasang supaya bisa dinyalakan lewat `forage on` dan teman-temannya.
     featuresStopped: Boolean(config.startup && config.startup.stopAll === true),
@@ -256,6 +258,9 @@ function createRunner({ config, logger, onStateChange }) {
     // sengaja dimatikan lewat startup.stopAll.
     state.deathBack = attachDeathBack(state.bot, featureConfig, logger);
     state.deathBack.start();
+    // Sama seperti /back: auto `/survival` tetap jalan walau fitur dimatikan.
+    state.serverRejoin = attachServerRejoin(state.bot, featureConfig, logger);
+    state.serverRejoin.start();
     state.archery.start();
     state.combat.start();
     state.farm.start();
@@ -311,6 +316,10 @@ function createRunner({ config, logger, onStateChange }) {
     if (state.deathBack) {
       state.deathBack.stop();
       state.deathBack = null;
+    }
+    if (state.serverRejoin) {
+      state.serverRejoin.stop();
+      state.serverRejoin = null;
     }
     if (state.behavior) {
       state.behavior.stop();

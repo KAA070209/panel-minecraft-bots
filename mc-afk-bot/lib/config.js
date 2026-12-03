@@ -89,7 +89,14 @@ const DEFAULTS = {
     backDelayMs: 1000,
     backTimeoutMs: 15000,
     backRetryCount: 2,
-    backRetryIntervalMs: 1500
+    backRetryIntervalMs: 1500,
+    // Kalau bot di-kick dari server Survival ke hub (proxy), kirim perintah
+    // ini otomatis supaya bot kembali ke Survival.
+    rejoinOnKick: true,
+    rejoinCommand: '/survival',
+    rejoinPattern: 'kicked from survival',
+    rejoinDelayMs: 2000,
+    rejoinCooldownMs: 10000
   },
   alchemy: {
     enabled: false,
@@ -399,6 +406,18 @@ function fromEnv(env) {
   if (env.MC_BACK_DELAY_MS) out.survival = { ...out.survival, backDelayMs: Number(env.MC_BACK_DELAY_MS) };
   if (env.MC_BACK_RETRY_COUNT) out.survival = { ...out.survival, backRetryCount: Number(env.MC_BACK_RETRY_COUNT) };
   if (env.MC_BACK_RETRY_INTERVAL_MS) out.survival = { ...out.survival, backRetryIntervalMs: Number(env.MC_BACK_RETRY_INTERVAL_MS) };
+  if (env.MC_REJOIN_ON_KICK !== undefined) {
+    out.survival = {
+      ...out.survival,
+      rejoinOnKick: env.MC_REJOIN_ON_KICK !== '0' && env.MC_REJOIN_ON_KICK !== 'false'
+    };
+  }
+  if (env.MC_REJOIN_COMMAND) out.survival = { ...out.survival, rejoinCommand: env.MC_REJOIN_COMMAND };
+  if (env.MC_REJOIN_PATTERN) out.survival = { ...out.survival, rejoinPattern: env.MC_REJOIN_PATTERN };
+  if (env.MC_REJOIN_DELAY_MS) out.survival = { ...out.survival, rejoinDelayMs: Number(env.MC_REJOIN_DELAY_MS) };
+  if (env.MC_REJOIN_COOLDOWN_MS) {
+    out.survival = { ...out.survival, rejoinCooldownMs: Number(env.MC_REJOIN_COOLDOWN_MS) };
+  }
   if (env.MC_SHOP) out.shop = { enabled: env.MC_SHOP !== '0' && env.MC_SHOP !== 'false' };
   if (env.MC_SHOP_COMMAND) out.shop = { ...out.shop, command: env.MC_SHOP_COMMAND };
   if (env.MC_FARM) out.farm = { enabled: env.MC_FARM !== '0' && env.MC_FARM !== 'false' };
@@ -588,6 +607,23 @@ function loadConfig(argv = process.argv.slice(2), env = process.env) {
   config.survival.backRetryIntervalMs = Math.min(
     10000,
     Math.max(250, Number(config.survival.backRetryIntervalMs) || DEFAULTS.survival.backRetryIntervalMs)
+  );
+  config.survival.rejoinOnKick = config.survival.rejoinOnKick !== false
+    && config.survival.rejoinOnKick !== '0'
+    && config.survival.rejoinOnKick !== 'false';
+  config.survival.rejoinCommand = typeof config.survival.rejoinCommand === 'string' && config.survival.rejoinCommand.trim()
+    ? config.survival.rejoinCommand.trim()
+    : DEFAULTS.survival.rejoinCommand;
+  config.survival.rejoinPattern = typeof config.survival.rejoinPattern === 'string' && config.survival.rejoinPattern.trim()
+    ? config.survival.rejoinPattern.trim()
+    : DEFAULTS.survival.rejoinPattern;
+  config.survival.rejoinDelayMs = Math.min(
+    60000,
+    Math.max(0, Number(config.survival.rejoinDelayMs) || 0)
+  );
+  config.survival.rejoinCooldownMs = Math.min(
+    300000,
+    Math.max(0, Number(config.survival.rejoinCooldownMs) || 0)
   );
   config.register.delayMs = Number(config.register.delayMs);
   config.register.retryMs = Number(config.register.retryMs);
