@@ -409,6 +409,33 @@ async function agentTests() {
   }
 
   process.stdout.write('\n');
+  process.stdout.write('[foraging] agent: fallback arah tidak boleh bikin error/diam\n');
+  {
+    // Bot di tepi platform tanpa lantai di depan: semua arah dianggap tidak aman
+    // sehingga chooseWalkYaw() null. Fallback harus tetap jalan/tebang, bukan
+    // melempar TypeError karena assignment ke variabel const.
+    const edgeBot = makeBot([axe]);
+    put(edgeBot, 0, 63, 0, 'stone');
+    edgeBot.autoMove = true;
+    put(edgeBot, 0, 64, 5, 'oak_log');
+    const edge = attachForaging(edgeBot, {
+      foraging: { enabled: true, loopMs: 40, stepMs: 60, equipRetryMs: 150, searchRadius: 8, treeScanMs: 100 }
+    }, quietLogger());
+    try {
+      await wait(350);
+      check(
+        'fallback tidak menulis error internal',
+        !(edge.stats.lastError || '').includes('Assignment to constant variable'),
+        String(edge.stats.lastError)
+      );
+      check('fallback tetap mencoba jalan', edge.stats.walks >= 1, String(edge.stats.walks));
+      check('pohon di seberang tetap ditebang', edgeBot.digs.includes('oak_log'), JSON.stringify(edgeBot.digs));
+    } finally {
+      edge.stop();
+    }
+  }
+
+  process.stdout.write('\n');
   process.stdout.write('[foraging] agent: lompat saat jalan terhalang blok\n');
   const blockedBot = makeBot([axe]);
   groundRow(blockedBot);

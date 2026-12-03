@@ -994,7 +994,10 @@ function attachForaging(bot, config, logger, hooks = {}) {
                 if (!entry.position || !Number.isFinite(entry.position.x) || !Number.isFinite(entry.position.z)) {
                   skipLog(entry);
                 } else {
-                  const yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
+                  // `let` (bukan `const`): fallback di bawah perlu mengganti yaw.
+                  // Sebelumnya assignment ke `const` melempar TypeError saat semua
+                  // arah dianggap tidak aman, lalu tick masuk catch dan bot diam.
+                  let yaw = chooseWalkYaw(bot, entry, { scanDistance, logs: extraLogs, ignore });
                   if (yaw === null) {
                     // Coba langsung menghadap ke arah target dan coba lompat
                     state = 'HANDLE_OBSTACLE';
@@ -1006,17 +1009,20 @@ function attachForaging(bot, config, logger, hooks = {}) {
                       report(`blocked-${obstacle.block.name}`, 'warn', `jalur ke ${entry.block.name} terhalang ${obstacle.block.name}, cari pohon lain`);
                       skipLog(entry);
                     } else {
-                      // Tidak ada rintangan terdeteksi, coba langkah sederhana: tetap maju
-                      // dengan yaw yang diprediksi ke arah pohon
-                      const predictedYaw = Math.atan2(
-                        -(Math.floor(entry.position.x) + 0.5 - bot.entity.position.x),
-                        Math.floor(entry.position.z) + 0.5 - bot.entity.position.z
-                      );
-                      if (!mining.hazardAhead(bot, predictedYaw, { scanDistance })) {
-                        yaw = predictedYaw;
-                      } else {
-                        skipLog(entry);
-                        return; // Keluar dari tick, coba lagi nanti
+                      // Tidak ada rintangan terdeteksi. Lebih baik jalan ke arah aman
+                      // dulu daripada langsung melangkah ke jurang; kalau semua arah
+                      // tidak aman, baru pakai prediksi arah pohon asal bukan bahaya.
+                      yaw = mining.chooseYaw(bot, { scanDistance });
+                      if (yaw === null) {
+                        const predictedYaw = Math.atan2(
+                          -(Math.floor(entry.position.x) + 0.5 - bot.entity.position.x),
+                          Math.floor(entry.position.z) + 0.5 - bot.entity.position.z
+                        );
+                        if (!mining.hazardAhead(bot, predictedYaw, { scanDistance })) yaw = predictedYaw;
+                        else {
+                          skipLog(entry);
+                          return; // Keluar dari tick, coba lagi nanti
+                        }
                       }
                     }
                   }
