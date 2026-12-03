@@ -42,6 +42,7 @@ function getNavigation(language: 'id' | 'en') {
 function pageTitle(pathname: string, language: 'id' | 'en'): string {
   if (pathname.startsWith('/admin')) return 'Admin Panel';
   if (pathname.includes('/plans')) return language === 'id' ? 'Paket' : 'Plans';
+  if (pathname === '/dashboard/bots/console') return language === 'id' ? 'Kontrol Semua Bot' : 'Control All Bots';
   if (pathname.includes('/console')) return language === 'id' ? 'Konsol Bot' : 'Bot Console';
   if (pathname.includes('/bots/create')) return language === 'id' ? 'Buat Bot' : 'Create Bot';
   if (pathname.includes('/bots/')) return language === 'id' ? 'Detail Bot' : 'Bot Detail';

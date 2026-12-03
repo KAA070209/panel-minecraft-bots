@@ -119,9 +119,16 @@ export default function BotsPage() {
         title={t('Bot Saya', language)}
         subtitle={t('Kelola semua bot Minecraft yang Anda miliki.', language)}
         actions={
-          <Link href="/dashboard/bots/create">
-            <Button icon={<Plus className="h-4 w-4" />}>{t('Buat bot baru', language)}</Button>
-          </Link>
+          <>
+            <Link href="/dashboard/bots/console">
+              <Button variant="outline" icon={<TerminalSquare className="h-4 w-4" />}>
+                {language === 'id' ? 'Kontrol Semua Bot' : 'Control All Bots'}
+              </Button>
+            </Link>
+            <Link href="/dashboard/bots/create">
+              <Button icon={<Plus className="h-4 w-4" />}>{t('Buat bot baru', language)}</Button>
+            </Link>
+          </>
         }
       />
 
