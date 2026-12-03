@@ -108,7 +108,7 @@ export function LoginApprovalNotice() {
         <button
           type="button"
           onClick={() => setDismissed(item.id)}
-          className="rounded-lg p-1 text-slate-500 transition hover:bg-white/5 hover:text-white"
+          className="-m-1 grid h-8 w-8 shrink-0 place-items-center rounded-lg text-slate-500 transition hover:bg-white/5 hover:text-white"
           aria-label={language === 'id' ? 'Tutup' : 'Dismiss'}
         >
           <X className="h-4 w-4" />

@@ -69,7 +69,7 @@ export default function BotsBroadcastConsolePage() {
         : 'All-bot console ready. Commands will be sent to all running bots.'
     )
   ]);
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const logScrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const loadBots = useCallback(async () => {
@@ -86,7 +86,10 @@ export default function BotsBroadcastConsolePage() {
   }, [loadBots]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll hanya kontainer log, jangan geser seluruh halaman (penting di mobile).
+    const el = logScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [entries.length]);
 
   const append = (items: ConsoleEntry[]) => {
@@ -196,7 +199,7 @@ export default function BotsBroadcastConsolePage() {
             </Button>
           </div>
 
-          <div className="h-[52vh] min-h-[320px] overflow-y-auto bg-black/40 px-4 py-4 font-mono text-xs leading-relaxed sm:text-[13px]">
+          <div ref={logScrollRef} className="h-[52dvh] min-h-[240px] overflow-y-auto overscroll-contain bg-black/40 px-4 py-4 font-mono text-xs leading-relaxed sm:text-[13px]">
             {entries.map((item) => (
               <div
                 key={item.id}
@@ -206,7 +209,6 @@ export default function BotsBroadcastConsolePage() {
                 <span className={`min-w-0 whitespace-pre-wrap break-words ${tone(item.kind)}`}>{item.text}</span>
               </div>
             ))}
-            <div ref={bottomRef} />
           </div>
 
           <div className="border-t border-white/10 p-4">

@@ -109,7 +109,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
         </Link>
         <button
           type="button"
-          className="ml-auto rounded-lg p-1.5 text-slate-400 hover:bg-white/5 hover:text-white lg:hidden"
+          className="ml-auto grid h-9 w-9 place-items-center rounded-lg text-slate-400 hover:bg-white/5 hover:text-white lg:hidden"
           onClick={() => setMobileOpen(false)}
           aria-label={language === 'id' ? 'Tutup menu' : 'Close menu'}
         >
@@ -182,7 +182,7 @@ export function DashboardShell({ children }: { children: React.ReactNode }) {
   );
 
   return (
-    <div className="min-h-screen">
+    <div className="min-h-dvh">
       <LoginApprovalNotice />
       <AnnouncementListener />
       <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 lg:block">{sidebar}</aside>

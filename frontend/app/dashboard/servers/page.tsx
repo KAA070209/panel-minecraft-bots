@@ -127,10 +127,10 @@ export default function ServersPage() {
           action={<Button icon={<Plus className="h-4 w-4" />} onClick={openCreate}>{t('Tambah server', language)}</Button>}
         />
       ) : (
-        <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-3 stagger-in">
+        <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3 stagger-in">
           {servers.map((server) => (
-            <Card key={server.id} className="smooth-card p-5">
-              <div className="flex items-start justify-between gap-3">
+            <Card key={server.id} className="smooth-card min-w-0 p-5">
+              <div className="flex min-w-0 items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-500/15 text-sky-300 ring-1 ring-sky-500/20">
                     <Server className="h-5 w-5" />
@@ -143,7 +143,7 @@ export default function ServersPage() {
                 <Globe2 className="h-4 w-4 shrink-0 text-slate-600" />
               </div>
               <div className="mt-5 rounded-xl border border-white/5 bg-black/20 px-3 py-2.5">
-                <p className="font-mono text-sm text-brand-300">{server.host}:{server.port}</p>
+                <p className="break-all font-mono text-sm text-brand-300">{server.host}:{server.port}</p>
               </div>
               <p className="mt-3 text-[11px] text-slate-600">{t('Diperbarui {date}', language, { date: formatDate(server.updatedAt, language) })}</p>
               <div className="mt-4 flex gap-2 border-t border-white/5 pt-4">
@@ -173,7 +173,7 @@ export default function ServersPage() {
               <option value="bedrock">{t('Bedrock', language)}</option>
             </Select>
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <Field label={t('Host', language)}>
               <Input required value={form.host} onChange={(event) => setForm({ ...form, host: event.target.value })} placeholder="mc.example.com" />
             </Field>

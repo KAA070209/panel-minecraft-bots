@@ -106,14 +106,14 @@ export default function DashboardHomePage() {
 
       {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
         <StatCard label={t('Total bot', language)} value={stats.totalBots} icon={BotIcon} tone="sky" />
         <StatCard label={t('Bot aktif', language)} value={stats.activeBots} icon={Activity} tone="emerald" hint={t('sedang online', language, { count: online })} />
         <StatCard label={t('Bot offline', language)} value={stats.offlineBots} icon={WifiOff} tone="amber" />
         <StatCard label={t('Total uptime', language)} value={<LiveDuration ms={liveTotalUptime} />} icon={Clock3} tone="brand" />
       </div>
 
-      <div className="grid gap-5 xl:grid-cols-[1.6fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 xl:grid-cols-[1.6fr_1fr]">
         <Card className="overflow-hidden">
           <div className="flex items-center justify-between gap-3 border-b border-white/10 px-5 py-4">
             <div>

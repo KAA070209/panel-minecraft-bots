@@ -93,7 +93,7 @@ export function BotConsoleView({
   const [connected, setConnected] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const bottomRef = useRef<HTMLDivElement>(null);
+  const logScrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const apiBase = mode === 'admin' ? '/api/admin/bots' : '/api/bots';
 
@@ -115,7 +115,10 @@ export function BotConsoleView({
   }, [load]);
 
   useEffect(() => {
-    bottomRef.current?.scrollIntoView({ behavior: 'smooth' });
+    // Scroll hanya kontainer log, jangan geser seluruh halaman (penting di mobile).
+    const el = logScrollRef.current;
+    if (!el) return;
+    el.scrollTo({ top: el.scrollHeight, behavior: 'smooth' });
   }, [logs.length]);
 
   useBotEvents({
@@ -224,7 +227,7 @@ export function BotConsoleView({
           </div>
         </div>
 
-        <div className="h-[52vh] min-h-[320px] overflow-y-auto bg-black/40 px-4 py-4 font-mono text-xs leading-relaxed sm:text-[13px]">
+        <div ref={logScrollRef} className="h-[52dvh] min-h-[240px] overflow-y-auto overscroll-contain bg-black/40 px-4 py-4 font-mono text-xs leading-relaxed sm:text-[13px]">
           {logs.length === 0 ? (
             <p className="text-slate-600">{t('Belum ada log. Jalankan bot untuk melihat aktivitas di sini.', language)}</p>
           ) : (
@@ -237,7 +240,6 @@ export function BotConsoleView({
               </div>
             ))
           )}
-          <div ref={bottomRef} />
         </div>
 
         <div className="border-t border-white/10 p-4">
@@ -278,8 +280,8 @@ export function BotConsoleView({
             <summary className="cursor-pointer select-none px-3 py-2 text-xs font-medium text-slate-300 hover:text-white">
               {t('Daftar perintah bot', language)}
             </summary>
-            <div className="max-h-64 overflow-y-auto border-t border-white/10 px-3 py-2">
-              <div className="grid gap-1 sm:grid-cols-2">
+            <div className="max-h-64 overflow-y-auto overscroll-contain border-t border-white/10 px-3 py-2">
+              <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
                 {BOT_COMMANDS.map((item) => (
                   <button
                     key={item.cmd}
@@ -296,11 +298,11 @@ export function BotConsoleView({
                       setCommand(filled);
                       inputRef.current?.focus();
                     }}
-                    className="flex items-start gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.04] disabled:opacity-50"
+                    className="flex min-w-0 items-start gap-2 rounded-lg px-2 py-1.5 text-left transition hover:bg-white/[0.04] disabled:opacity-50"
                     title={`Isi perintah: ${item.cmd}`}
                   >
-                    <code className="shrink-0 font-mono text-[11px] text-brand-300">{item.cmd}</code>
-                    <span className="text-[11px] text-slate-500">{item.desc}</span>
+                    <code className="min-w-0 break-words font-mono text-[11px] text-brand-300">{item.cmd}</code>
+                    <span className="min-w-0 text-[11px] text-slate-500">{item.desc}</span>
                   </button>
                 ))}
               </div>

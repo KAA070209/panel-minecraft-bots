@@ -135,7 +135,7 @@ export default function ProfilePage() {
       {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
       {success ? <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 animate-fade-in">{success}</div> : null}
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr] stagger-in">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr] stagger-in">
         <Card className="smooth-card p-6">
           <div className="flex items-center gap-4">
             <span className="grid h-16 w-16 place-items-center rounded-2xl bg-brand-500/20 text-2xl font-semibold text-brand-300 ring-1 ring-brand-500/25">
@@ -156,7 +156,7 @@ export default function ProfilePage() {
           </div>
 
           <form onSubmit={(event) => void save(event)} className="mt-7 space-y-5 border-t border-white/5 pt-6">
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field label={t('Nama lengkap', language)}>
                 <Input required minLength={3} maxLength={40} value={name} onChange={(event) => setName(event.target.value)} />
               </Field>
@@ -198,7 +198,7 @@ export default function ProfilePage() {
                 </label>
               </div>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Tipe proxy">
                   <Select value={proxyType} onChange={(event) => setProxyType(event.target.value as 'socks4' | 'socks5')} disabled={!proxyEnabled}>
                     <option value="socks5">SOCKS5</option>
@@ -227,7 +227,7 @@ export default function ProfilePage() {
                 />
               </Field>
 
-              <div className="grid gap-4 sm:grid-cols-2">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
                 <Field label="Username proxy (opsional)">
                   <Input
                     value={proxyUsername}

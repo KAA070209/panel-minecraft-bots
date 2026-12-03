@@ -156,7 +156,7 @@ export default function PlansPage() {
       {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
       {success ? <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 animate-fade-in">{success}</div> : null}
 
-      <div className="grid gap-5 lg:grid-cols-3 stagger-in">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-3 stagger-in">
         {plans.map((plan) => {
           const active = user?.planSelected === true && user?.plan === plan.id;
           return (

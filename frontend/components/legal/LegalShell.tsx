@@ -35,7 +35,7 @@ export function LegalShell({
   }, []);
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#04090a] text-slate-100">
+    <main className="relative min-h-dvh overflow-x-hidden bg-[#04090a] text-slate-100">
       <div className="pointer-events-none fixed inset-0 landing-grid opacity-45" aria-hidden="true" />
       <div className="pointer-events-none fixed inset-0 landing-dots opacity-15" aria-hidden="true" />
       <div className="pointer-events-none fixed -left-24 top-[-10%] h-[480px] w-[480px] rounded-full bg-mint-500/[0.09] blur-[130px]" aria-hidden="true" />

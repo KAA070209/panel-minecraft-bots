@@ -583,7 +583,7 @@ export function LandingPage() {
   };
 
   return (
-    <main className="relative min-h-screen overflow-x-hidden bg-[#04090a] text-slate-200">
+    <main className="relative min-h-dvh overflow-x-hidden bg-[#04090a] text-slate-200">
       <div className="pointer-events-none absolute inset-x-0 top-0 -z-0 h-[900px] overflow-hidden">
         <div className="absolute inset-0 landing-grid opacity-70" />
         <div className="absolute left-1/2 top-[-260px] h-[560px] w-[980px] -translate-x-1/2 rounded-full bg-mint-500/[0.10] blur-[140px]" />

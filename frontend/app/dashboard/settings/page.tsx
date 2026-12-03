@@ -76,7 +76,7 @@ export default function SettingsPage() {
       {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
       {success ? <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-4 py-3 text-sm text-emerald-200 animate-fade-in">{success}</div> : null}
 
-      <div className="grid gap-5 lg:grid-cols-2 stagger-in">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2 stagger-in">
         <Card className="smooth-card p-6">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/15 text-brand-300"><Zap className="h-5 w-5" /></span>
@@ -85,7 +85,7 @@ export default function SettingsPage() {
               <p className="text-xs text-slate-500">{t('Informasi langganan akun Anda.', language)}</p>
             </div>
           </div>
-          <div className="mt-6 grid gap-3 sm:grid-cols-2">
+          <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4">
               <p className="text-xs text-slate-500">{t('Paket saat ini', language)}</p>
               <p className="mt-1.5 text-lg font-semibold text-white">{user ? planLabel(user.plan) : '—'}</p>
@@ -135,7 +135,7 @@ export default function SettingsPage() {
             <p className="text-xs text-slate-500">{t('Gunakan password minimal 8 karakter.', language)}</p>
           </div>
         </div>
-        <form onSubmit={(event) => void changePassword(event)} className="mt-6 grid gap-5 lg:grid-cols-3">
+        <form onSubmit={(event) => void changePassword(event)} className="mt-6 grid grid-cols-1 gap-5 lg:grid-cols-3">
           <Field label={t('Password lama', language)}>
             <div className="relative">
               <Lock className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />

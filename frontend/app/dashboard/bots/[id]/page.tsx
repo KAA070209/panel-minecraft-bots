@@ -159,7 +159,7 @@ export default function BotDetailPage() {
 
       {error ? <div className="rounded-xl border border-rose-500/30 bg-rose-500/10 px-4 py-3 text-sm text-rose-200 animate-fade-in">{error}</div> : null}
 
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4 stagger-in">
         {[
           { label: 'Username', value: bot.username },
           { label: t('Edisi / Versi', language), value: `${t(bot.edition === 'bedrock' ? 'Bedrock' : 'Java', language)} · ${bot.minecraftVersion}` },
@@ -191,7 +191,7 @@ export default function BotDetailPage() {
         </div>
       </Card>
 
-      <div className="grid gap-5 lg:grid-cols-[1.4fr_1fr]">
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[1.4fr_1fr]">
         <Card className="smooth-card p-6">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/15 text-brand-300"><BotIcon className="h-5 w-5" /></span>
@@ -204,7 +204,7 @@ export default function BotDetailPage() {
             <Field label={t('Nama bot', language)}>
               <Input value={bot.name} onChange={(event) => setBot({ ...bot, name: event.target.value })} required minLength={2} />
             </Field>
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field label={t('Mode login', language)}>
                 <Select value={bot.authMode} onChange={(event) => setBot({ ...bot, authMode: event.target.value as AuthMode })}>
                   <option value="offline">Offline</option>
@@ -230,7 +230,7 @@ export default function BotDetailPage() {
                 {t('Bot ini memakai server tersimpan {name}. Ubah alamat melalui menu Server.', language, { name: bot.serverName || '—' })}
               </div>
             ) : (
-              <div className="grid gap-5 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-5 sm:grid-cols-3">
                 <Field label="Host"><Input value={bot.host} onChange={(event) => setBot({ ...bot, host: event.target.value })} /></Field>
                 <Field label="Port"><Input type="number" value={bot.port} onChange={(event) => setBot({ ...bot, port: Number(event.target.value) })} /></Field>
                 <Field label={t('Versi', language)}><Input value={bot.minecraftVersion} onChange={(event) => setBot({ ...bot, minecraftVersion: event.target.value })} /></Field>

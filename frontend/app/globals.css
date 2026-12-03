@@ -23,6 +23,58 @@ body {
   @apply bg-brand-500/30 text-white;
 }
 
+/* ------------------------------------------------------------------ *
+ * Responsif & ramah sentuh untuk mobile
+ * ------------------------------------------------------------------ */
+
+/* Cegah konten panjang (URL, nama, email, host) memaksa scroll horizontal. */
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  overflow-wrap: break-word;
+}
+
+/* Grid child tidak memaksa track melebihi container (responsif mobile).
+   :where() spesifisitas nol agar class min-w-* eksplisit tetap menang. */
+:where(.grid) > * {
+  min-width: 0;
+}
+
+/* Tekanan tap lebih responsif & tanpa kedipan highlight bawaan. */
+a,
+button,
+label,
+summary,
+[role='button'],
+[role='tab'],
+[role='link'] {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Media tidak pernah melebihi lebar container-nya. */
+img,
+video,
+canvas,
+iframe {
+  max-width: 100%;
+}
+
+img {
+  height: auto;
+}
+
+/* iOS/Android tidak auto-zoom saat field di-fokus pada layar kecil. */
+@media (max-width: 640px) {
+  input:not([type='checkbox']):not([type='radio']):not([type='range']):not([type='file']),
+  select,
+  textarea {
+    font-size: 16px;
+  }
+}
+
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;

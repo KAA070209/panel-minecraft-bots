@@ -48,13 +48,13 @@ export function AnnouncementListener() {
 
   if (!announcement) return null;
   return (
-    <div className="fixed right-4 top-20 z-50 max-w-md rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-lg backdrop-blur">
-      <p className="text-sm font-semibold text-amber-200">{announcement.title}</p>
-      <p className="mt-1 text-sm text-amber-100/90 whitespace-pre-wrap">{announcement.message}</p>
+    <div className="fixed inset-x-4 top-20 z-50 mx-auto max-w-md rounded-xl border border-amber-500/40 bg-amber-500/10 p-4 shadow-lg backdrop-blur sm:inset-x-auto sm:right-4">
+      <p className="break-words text-sm font-semibold text-amber-200">{announcement.title}</p>
+      <p className="mt-1 break-words text-sm text-amber-100/90 whitespace-pre-wrap">{announcement.message}</p>
       <button
         type="button"
         onClick={() => setAnnouncement(null)}
-        className="mt-2 text-xs text-amber-300 hover:text-amber-100"
+        className="mt-2 rounded-md p-1 text-xs text-amber-300 hover:text-amber-100"
       >
         Tutup
       </button>

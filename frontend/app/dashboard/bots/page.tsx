@@ -160,12 +160,12 @@ export default function BotsPage() {
           }
         />
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2 2xl:grid-cols-3 stagger-in">
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2 2xl:grid-cols-3 stagger-in">
           {filtered.map((bot) => {
             const liveUptime = bot.uptimeMs + (bot.status === 'ONLINE' ? elapsed : 0);
             return (
-            <Card key={bot.id} className="smooth-card flex flex-col p-5">
-              <div className="flex items-start justify-between gap-3">
+            <Card key={bot.id} className="smooth-card flex min-w-0 flex-col p-5">
+              <div className="flex min-w-0 items-start justify-between gap-3">
                 <div className="flex min-w-0 items-center gap-3">
                   <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-brand-500/15 text-brand-300 ring-1 ring-brand-500/20">
                     <BotIcon className="h-5 w-5" />
@@ -178,24 +178,24 @@ export default function BotsPage() {
                 <StatusBadge status={bot.status} />
               </div>
 
-              <dl className="mt-5 grid grid-cols-2 gap-3 text-xs">
-                <div>
+              <dl className="mt-5 grid min-w-0 grid-cols-2 gap-3 text-xs">
+                <div className="min-w-0">
                   <dt className="text-slate-500">Username</dt>
                   <dd className="mt-1 truncate font-medium text-slate-300">{bot.username}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-slate-500">{t('Versi MC', language)}</dt>
                   <dd className="mt-1 font-medium text-slate-300">{bot.minecraftVersion}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-slate-500">{t('Edisi', language)}</dt>
                   <dd className="mt-1 font-medium text-slate-300">{t(bot.edition === 'bedrock' ? 'Bedrock' : 'Java', language)}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-slate-500">Uptime</dt>
                   <dd className="mt-1 inline-flex items-center gap-1.5 font-medium tabular-nums text-slate-300"><Clock3 className="h-3 w-3 text-slate-500" /> {formatDuration(liveUptime)}</dd>
                 </div>
-                <div>
+                <div className="min-w-0">
                   <dt className="text-slate-500">Auth</dt>
                   <dd className="mt-1 font-medium text-slate-300">{bot.authMode}</dd>
                 </div>

@@ -109,7 +109,7 @@ export default function CreateBotPage() {
         }
       />
 
-      <form onSubmit={(event) => void submit(event)} className="grid gap-5 lg:grid-cols-[1.5fr_1fr] stagger-in">
+      <form onSubmit={(event) => void submit(event)} className="grid grid-cols-1 gap-5 lg:grid-cols-[1.5fr_1fr] stagger-in">
         <Card className="smooth-card p-6">
           <div className="flex items-center gap-3">
             <span className="grid h-10 w-10 place-items-center rounded-xl bg-brand-500/15 text-brand-300"><Bot className="h-5 w-5" /></span>
@@ -150,7 +150,7 @@ export default function CreateBotPage() {
               </Select>
             </Field>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field label={t('Host server', language)}>
                 <Input required value={host} onChange={(event) => setHost(event.target.value)} placeholder="mc.example.com" disabled={Boolean(serverId)} />
               </Field>
@@ -165,7 +165,7 @@ export default function CreateBotPage() {
               </Select>
             </Field>
 
-            <div className="grid gap-5 sm:grid-cols-2">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2">
               <Field label={t('Mode login', language)}>
                 <Select
                   value={edition === 'bedrock' ? 'microsoft' : authMode}

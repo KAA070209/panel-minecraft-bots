@@ -152,7 +152,7 @@ export function PaymentModal({ open, plan, methods, onClose, onPaid, onFailed }:
                   {methods.map((method) => (
                     <label
                       key={method.code}
-                      className={`flex cursor-pointer items-center gap-3 rounded-xl border px-3.5 py-3 transition ${
+                      className={`flex cursor-pointer flex-wrap items-center gap-3 rounded-xl border px-3.5 py-3 transition ${
                         selectedMethod === method.code
                           ? 'border-brand-400/60 bg-brand-500/10'
                           : 'border-white/10 bg-white/[0.02] hover:border-white/20'
@@ -174,7 +174,7 @@ export function PaymentModal({ open, plan, methods, onClose, onPaid, onFailed }:
                         <span className="block text-sm text-white">{method.name}</span>
                         {method.hint ? <span className="block text-[11px] text-slate-500">{method.hint}</span> : null}
                       </span>
-                      <span className="text-xs text-slate-400">
+                      <span className="ml-auto shrink-0 text-xs text-slate-400">
                         {method.fee > 0 ? (language === 'id' ? `Est. biaya ${formatRupiah(method.fee)}` : `Est. fee ${formatRupiah(method.fee)}`) : (language === 'id' ? 'Tanpa biaya tambahan' : 'No extra fee')}
                       </span>
                     </label>
@@ -218,7 +218,7 @@ export function PaymentModal({ open, plan, methods, onClose, onPaid, onFailed }:
             {checkout.vaNumber ? (
               <div className="rounded-xl border border-white/10 bg-white/[0.02] p-4 text-center">
                 <p className="text-xs text-slate-500">{language === 'id' ? 'Nomor Virtual Account' : 'Virtual Account number'}</p>
-                <p className="mt-1 select-all font-mono text-lg text-white">{checkout.vaNumber}</p>
+                <p className="mt-1 select-all break-all font-mono text-lg text-white">{checkout.vaNumber}</p>
               </div>
             ) : null}
 

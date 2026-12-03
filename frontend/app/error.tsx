@@ -17,7 +17,7 @@ export default function AppError({ error, reset }: { error: Error & { digest?: s
   }, [error]);
 
   return (
-    <main className="relative flex min-h-screen items-center justify-center px-4 py-10">
+    <main className="relative flex min-h-dvh items-center justify-center px-4 py-10">
       <div className="pointer-events-none absolute left-1/2 top-[-14%] -z-10 h-[420px] w-[640px] -translate-x-1/2 rounded-full bg-brand-500/10 blur-[130px]" />
       <div className="w-full max-w-[440px] rounded-2xl border border-white/[0.08] bg-[#0c1219]/95 px-6 py-8 text-center shadow-[0_30px_90px_-45px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:px-8">
         <span className="mx-auto grid h-14 w-14 place-items-center rounded-2xl border border-amber-400/25 bg-amber-500/10 text-amber-300">

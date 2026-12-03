@@ -9,7 +9,7 @@ import { cn } from '@/lib/utils';
 /** Centered single-card shell used by the login and register screens. */
 export function AuthShell({ children }: { children: ReactNode }) {
   return (
-    <main className="relative flex min-h-screen items-center justify-center px-4 py-10 sm:py-14">
+    <main className="relative flex min-h-dvh items-center justify-center px-4 py-10 sm:py-14">
       <div className="pointer-events-none absolute left-1/2 top-[-14%] -z-10 h-[420px] w-[640px] -translate-x-1/2 rounded-full bg-brand-500/10 blur-[130px]" />
       <div className="w-full max-w-[440px] animate-scale-in">
         <div className="rounded-2xl border border-white/[0.08] bg-[#0c1219]/95 px-6 py-8 shadow-[0_30px_90px_-45px_rgba(0,0,0,0.95)] backdrop-blur-xl sm:px-8">
@@ -108,7 +108,7 @@ export function PasswordInput({ icon: Icon = Lock, ...props }: AuthInputProps) {
           type="button"
           aria-label={visible ? (language === 'id' ? 'Sembunyikan password' : 'Hide password') : (language === 'id' ? 'Tampilkan password' : 'Show password')}
           onClick={() => setVisible((value) => !value)}
-          className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 transition hover:text-white"
+          className="absolute right-1.5 top-1/2 -translate-y-1/2 rounded-lg p-2 text-slate-500 transition hover:bg-white/5 hover:text-white"
         >
           {visible ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
         </button>
