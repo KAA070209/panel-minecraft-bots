@@ -52,12 +52,6 @@ export class BotManager {
   }
 
   async init(): Promise<void> {
-    await store.markStaleWorkersOffline(env.workerHeartbeatTimeoutMs);
-    const staleWorkers = await store.listWorkers();
-    for (const worker of staleWorkers) {
-      if (worker.status === 'OFFLINE') await this.handleWorkerOffline(worker.id);
-    }
-
     if (env.restoreBotsOnBoot) {
       const bots = (await store.listBots()).filter((bot) =>
         ['QUEUED', 'STARTING', 'ONLINE', 'RESTARTING', 'RECOVERING', 'DISCONNECTED'].includes(bot.status)
@@ -74,6 +68,15 @@ export class BotManager {
         await this.addLog(bot.id, 'WARN', 'Backend restart terdeteksi; bot ditandai STOPPED dan perlu dijalankan ulang.');
         this.emit(bot.userId, 'bot:status', { botId: bot.id, status: 'STOPPED' });
       }
+    }
+
+    // Jalankan setelah restore supaya bot yang baru di-reset ke STOPPED tidak
+    // ikut ditandai ERROR saat backend sempat start sebelum worker reconnect.
+    await store.markStaleWorkersOffline(env.workerHeartbeatTimeoutMs);
+    const staleWorkers = await store.listWorkers();
+    for (const worker of staleWorkers) {
+      if (worker.status === 'OFFLINE') await this.handleWorkerOffline(worker.id);
+      else await this.handleWorkerOnline(worker.id);
     }
 
     this.watchdogTimer = setInterval(() => {
@@ -281,59 +284,64 @@ export class BotManager {
   async commandAll(line: string, userId?: string) {
     const bots = await store.listBots(userId);
     const commandable: BotStatus[] = ['STARTING', 'ONLINE', 'RESTARTING', 'RECOVERING', 'DISCONNECTED'];
-    const settled = await Promise.allSettled(
-      bots.map(async (bot) => {
-        if (!commandable.includes(bot.status)) {
-          return {
-            botId: bot.id,
-            botName: bot.name,
-            ownerId: bot.userId,
-            status: bot.status,
-            skipped: true as const,
-            reason: `Bot status ${bot.status}`
-          };
+    const workerCache = new Map<string, WorkerRecord | null>();
+    const resultMap = new Map<string, Record<string, unknown>>();
+    const pending: BotRecord[] = [];
+
+    for (const bot of bots) {
+      const base = { botId: bot.id, botName: bot.name, ownerId: bot.userId, status: bot.status };
+
+      if (!commandable.includes(bot.status)) {
+        resultMap.set(bot.id, { ...base, skipped: true, reason: `Bot status ${bot.status}` });
+        continue;
+      }
+
+      let worker: WorkerRecord | null = null;
+      if (bot.workerId) {
+        if (!workerCache.has(bot.workerId)) {
+          workerCache.set(bot.workerId, await store.getWorker(bot.workerId));
         }
+        worker = workerCache.get(bot.workerId) ?? null;
+      }
+
+      if (!worker) {
+        resultMap.set(bot.id, { ...base, skipped: true, reason: 'Bot belum memiliki worker aktif' });
+        continue;
+      }
+      if (worker.status === 'OFFLINE' || worker.status === 'ERROR') {
+        resultMap.set(bot.id, { ...base, skipped: true, reason: `Worker ${worker.name} offline` });
+        continue;
+      }
+
+      pending.push(bot);
+    }
+
+    // Kirim per bot secara terbatas (bukan sekaligus) supaya worker tidak
+    // kebanjiran request dan heartbeat-nya tetap jalan.
+    const concurrency = 2;
+    let nextIndex = 0;
+    const runWorker = async () => {
+      while (nextIndex < pending.length) {
+        const bot = pending[nextIndex++];
+        const base = { botId: bot.id, botName: bot.name, ownerId: bot.userId, status: bot.status };
         try {
           const result = await this.command(bot.id, line, userId);
-          return {
-            botId: bot.id,
-            botName: bot.name,
-            ownerId: bot.userId,
-            status: bot.status,
-            ok: true as const,
-            result
-          };
+          resultMap.set(bot.id, { ...base, ok: true, result });
         } catch (error) {
-          return {
-            botId: bot.id,
-            botName: bot.name,
-            ownerId: bot.userId,
-            status: bot.status,
-            ok: false as const,
-            error: (error as Error).message
-          };
+          resultMap.set(bot.id, { ...base, ok: false, error: (error as Error).message });
         }
-      })
+      }
+    };
+    await Promise.all(
+      Array.from({ length: Math.min(concurrency, pending.length) }, () => runWorker())
     );
 
-    const results = settled.map((entry, index) => {
-      if (entry.status === 'fulfilled') return entry.value;
-      const bot = bots[index];
-      return {
-        botId: bot?.id ?? 'unknown',
-        botName: bot?.name ?? 'unknown',
-        ownerId: bot?.userId ?? 'unknown',
-        status: bot?.status ?? 'ERROR',
-        ok: false as const,
-        error: (entry.reason as Error)?.message || 'Unknown error'
-      };
-    });
-
+    const results = bots.map((bot) => resultMap.get(bot.id)!);
     const summary = {
       total: bots.length,
-      sent: results.filter((r) => 'ok' in r && r.ok === true).length,
-      failed: results.filter((r) => 'ok' in r && r.ok === false).length,
-      skipped: results.filter((r) => 'skipped' in r && r.skipped).length
+      sent: results.filter((r) => r.ok === true).length,
+      failed: results.filter((r) => r.ok === false).length,
+      skipped: results.filter((r) => r.skipped === true).length
     };
 
     await this.addSystem('INFO', `Broadcast command ke ${summary.sent}/${summary.total} bot: ${line}`, {
@@ -448,6 +456,25 @@ export class BotManager {
       });
       await this.addLog(bot.id, 'ERROR', `Worker ${worker.name} offline; bot ditandai ERROR.`);
       this.emit(bot.userId, 'bot:status', { botId: bot.id, status: 'ERROR', workerId });
+    }
+  }
+
+  async handleWorkerOnline(workerId: string): Promise<void> {
+    const worker = await store.getWorker(workerId);
+    if (!worker) return;
+    const bots = await store.listBotsByWorker(workerId);
+    for (const bot of bots) {
+      if (bot.status !== 'ERROR' || bot.statusDetail?.error !== 'Worker offline') continue;
+      await store.updateBot(bot.id, {
+        status: 'STOPPED',
+        status_detail: JSON.stringify({ ...(bot.statusDetail || {}), error: null, lastReason: 'Worker kembali online' }),
+        started_at: null,
+        pid: null,
+        control_port: null,
+        control_token: null
+      });
+      await this.addLog(bot.id, 'INFO', `Worker ${worker.name} kembali online; bot siap dijalankan ulang.`);
+      this.emit(bot.userId, 'bot:status', { botId: bot.id, status: 'STOPPED', workerId });
     }
   }
 

@@ -52,6 +52,7 @@ export function createWorkerInternalRoutes(manager: BotManager): Router {
           });
 
       if (!worker) throw notFound('Worker tidak ditemukan');
+      await manager.handleWorkerOnline(worker.id);
       await store.addSystemLog('INFO', `Worker terdaftar: ${worker.name}`, { workerId: worker.id, host: worker.host });
       res.status(existing ? 200 : 201).json({ worker: workerView(worker) });
     })
@@ -65,6 +66,7 @@ export function createWorkerInternalRoutes(manager: BotManager): Router {
       if (!workerId) throw badRequest('workerId wajib diisi', 'WORKER_ID_REQUIRED');
       const worker = await store.getWorker(workerId);
       if (!worker) throw notFound('Worker tidak ditemukan');
+      const wasOffline = worker.status === 'OFFLINE';
 
       const status = normalizeWorkerStatus(input.status);
       const activeBots = typeof input.activeBotCount === 'number' ? input.activeBotCount : worker.activeBots;
@@ -83,6 +85,8 @@ export function createWorkerInternalRoutes(manager: BotManager): Router {
         last_heartbeat: new Date().toISOString(),
         host: input.host || worker.host
       });
+
+      if (wasOffline) await manager.handleWorkerOnline(workerId);
 
       if (Array.isArray(input.bots)) {
         for (const botStatus of input.bots) {
